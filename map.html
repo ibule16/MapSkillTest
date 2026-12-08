@@ -1,0 +1,3220 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>台灣熱門景點 3D 微縮地圖與行程預約系統</title>
+  <script src="https://unpkg.com/vue@3/dist/vue.global.prod.js"></script>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.169.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.169.0/examples/jsm/"
+      }
+    }
+  </script>
+  <style>
+    :root {
+      --bg-dark: #10131a;
+      --glass-bg: rgba(24, 28, 36, 0.62);
+      --glass-heavy: rgba(20, 24, 32, 0.78);
+      --glass-border: rgba(255, 255, 255, 0.14);
+      --text-main: #ffffff;
+      --text-muted: rgba(255, 255, 255, 0.72);
+      --accent-user: #2dd4bf;
+      --accent-user-deep: #0d9488;
+      --accent-admin: #e11d48;
+      --accent-admin-deep: #be123c;
+      --active-accent: var(--accent-user);
+      --active-accent-deep: var(--accent-user-deep);
+    }
+
+    body.role-admin {
+      --active-accent: var(--accent-admin);
+      --active-accent-deep: var(--accent-admin-deep);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body, #app {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg-dark);
+      color: var(--text-main);
+      font-family: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif;
+    }
+
+    button, .btn {
+      color: #ffffff;
+      cursor: pointer;
+      transition: background-color 0.2s ease, border-color 0.2s ease, transform 0.15s ease, opacity 0.2s ease;
+    }
+
+    button:hover, .btn:hover {
+      background-color: rgba(255, 255, 255, 0.08);
+    }
+
+    .scroll-dark {
+      max-height: 86vh;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      scrollbar-width: thin;
+      scrollbar-color: rgba(255, 255, 255, 0.34) rgba(15, 18, 25, 0.55);
+    }
+
+    .scroll-dark::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+
+    .scroll-dark::-webkit-scrollbar-track {
+      background: rgba(15, 18, 25, 0.55);
+      border-radius: 999px;
+    }
+
+    .scroll-dark::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.32);
+      border-radius: 999px;
+    }
+
+    .scroll-dark::-webkit-scrollbar-thumb:hover {
+      background: rgba(255, 255, 255, 0.5);
+    }
+
+    .app-shell {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .top-bar {
+      position: relative;
+      z-index: 25;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 18px;
+      background: var(--glass-bg);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      border-bottom: 1px solid var(--glass-border);
+    }
+
+    .top-progress-line {
+      position: absolute;
+      left: 0;
+      bottom: 0;
+      height: 3px;
+      width: 100%;
+      background: linear-gradient(90deg, var(--active-accent-deep), var(--active-accent));
+    }
+
+    .brand-group {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .brand-title {
+      font-size: 1rem;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+    }
+
+    .role-pill {
+      font-size: 0.78rem;
+      padding: 3px 10px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      background: rgba(255, 255, 255, 0.08);
+    }
+
+    .role-pill.admin {
+      background: rgba(225, 29, 72, 0.28);
+      border-color: rgba(244, 63, 94, 0.6);
+    }
+
+    .nav-tabs {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .nav-tab {
+      padding: 6px 13px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(255, 255, 255, 0.05);
+      font-size: 0.88rem;
+    }
+
+    .nav-tab.active {
+      background: var(--active-accent-deep);
+      border-color: var(--active-accent);
+      font-weight: 700;
+    }
+
+    .nav-tab:hover {
+      background: rgba(255, 255, 255, 0.12);
+    }
+
+    .nav-tab.active:hover {
+      background: var(--active-accent-deep);
+    }
+
+    .top-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .glass-btn {
+      padding: 6px 12px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      background: rgba(28, 32, 42, 0.65);
+      backdrop-filter: blur(6px);
+      font-size: 0.85rem;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+
+    .glass-btn:hover {
+      background: rgba(255, 255, 255, 0.12);
+    }
+
+    .glass-btn.primary {
+      background: var(--active-accent-deep);
+      border-color: var(--active-accent);
+      font-weight: 600;
+    }
+
+    .glass-btn.primary:hover {
+      background: var(--active-accent);
+    }
+
+    .glass-btn.danger {
+      background: rgba(190, 18, 60, 0.45);
+      border-color: rgba(244, 63, 94, 0.65);
+    }
+
+    .glass-btn.danger:hover {
+      background: rgba(225, 29, 72, 0.65);
+    }
+
+    .main-stage {
+      position: relative;
+      flex: 1;
+      width: 100%;
+      height: calc(100% - 54px);
+      overflow: hidden;
+    }
+
+    .canvas-host {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+    }
+
+    .unbox-overlay {
+      position: absolute;
+      left: 50%;
+      bottom: 24px;
+      transform: translateX(-50%);
+      z-index: 20;
+      width: min(680px, 92vw);
+      padding: 16px 20px;
+      border-radius: 18px;
+      background: var(--glass-heavy);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      border: 1px solid var(--glass-border);
+      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45);
+    }
+
+    .unbox-title {
+      font-size: 1.05rem;
+      font-weight: 700;
+      margin-bottom: 6px;
+    }
+
+    .unbox-desc {
+      font-size: 0.88rem;
+      color: var(--text-muted);
+      margin-bottom: 12px;
+      line-height: 1.5;
+    }
+
+    .unbox-buttons {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .floating-menu-wrap {
+      position: absolute;
+      top: 16px;
+      left: 16px;
+      z-index: 18;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .menu-trigger-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .hamburger-btn {
+      width: 42px;
+      height: 42px;
+      border-radius: 12px;
+      background: rgba(29, 29, 29, 0.5);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.2rem;
+    }
+
+    .hamburger-btn:hover {
+      background: rgba(29, 29, 29, 0.72);
+    }
+
+    .overview-beside-btn {
+      height: 42px;
+      padding: 0 14px;
+      border-radius: 12px;
+      background: rgba(29, 29, 29, 0.5);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      font-size: 0.85rem;
+      font-weight: 600;
+    }
+
+    .overview-beside-btn:hover {
+      background: rgba(29, 29, 29, 0.72);
+    }
+
+    .overview-beside-btn.active {
+      background: var(--active-accent-deep);
+      border-color: var(--active-accent);
+    }
+
+    .room-drawer {
+      width: 248px;
+      padding: 10px;
+      border-radius: 14px;
+      background: rgba(29, 29, 29, 0.5);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      overflow: hidden;
+    }
+
+    .room-drawer-item {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      width: 100%;
+      text-align: left;
+      padding: 8px 10px;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid transparent;
+      font-size: 0.86rem;
+    }
+
+    .room-drawer-item:hover {
+      background: rgba(255, 255, 255, 0.1);
+    }
+
+    .room-drawer-item.active {
+      border-color: rgba(255, 255, 255, 0.42);
+      background: rgba(255, 255, 255, 0.14);
+      font-weight: 700;
+    }
+
+    .color-swatch {
+      width: 12px;
+      height: 12px;
+      border-radius: 4px;
+      flex-shrink: 0;
+    }
+
+    .scene-toolbar {
+      position: absolute;
+      top: 16px;
+      right: 16px;
+      z-index: 18;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 8px;
+    }
+
+    .toolbar-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 10px;
+      border-radius: 12px;
+      background: rgba(24, 28, 36, 0.62);
+      backdrop-filter: blur(6px);
+      border: 1px solid var(--glass-border);
+      flex-wrap: wrap;
+    }
+
+    .toolbar-label {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      margin-right: 4px;
+    }
+
+    .chip-btn {
+      padding: 4px 10px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      background: rgba(255, 255, 255, 0.05);
+      font-size: 0.8rem;
+    }
+
+    .chip-btn.active {
+      background: var(--active-accent-deep);
+      border-color: var(--active-accent);
+      font-weight: 600;
+    }
+
+    .hud-bottom {
+      position: absolute;
+      left: 50%;
+      bottom: 16px;
+      transform: translateX(-50%);
+      z-index: 16;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 14px;
+      border-radius: 14px;
+      background: rgba(24, 28, 36, 0.64);
+      backdrop-filter: blur(6px);
+      border: 1px solid var(--glass-border);
+      font-size: 0.82rem;
+      flex-wrap: wrap;
+      max-width: 94vw;
+    }
+
+    .side-detail-card {
+      position: absolute;
+      top: 72px;
+      right: 18px;
+      z-index: 22;
+      width: min(360px, 90vw);
+      padding: 18px;
+      border-radius: 18px;
+      background: rgba(22, 26, 35, 0.72);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      box-shadow: 0 20px 44px rgba(0, 0, 0, 0.5);
+    }
+
+    .side-card-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+
+    .side-card-img {
+      width: 100%;
+      height: 150px;
+      object-fit: cover;
+      border-radius: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      margin-bottom: 12px;
+      background: rgba(255, 255, 255, 0.05);
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 2px 9px;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 600;
+    }
+
+    .badge-available {
+      background: rgba(16, 185, 129, 0.25);
+      color: #6ee7b7;
+      border: 1px solid rgba(110, 231, 183, 0.45);
+    }
+
+    .badge-booked {
+      background: rgba(244, 63, 94, 0.25);
+      color: #fda4af;
+      border: 1px solid rgba(253, 164, 175, 0.45);
+    }
+
+    .feature-list {
+      margin: 10px 0 14px;
+      padding-left: 18px;
+      font-size: 0.84rem;
+      color: var(--text-muted);
+      line-height: 1.55;
+    }
+
+    .list-view-wrap {
+      position: relative;
+      z-index: 12;
+      width: 100%;
+      height: 100%;
+      padding: 20px;
+      background: linear-gradient(180deg, rgba(16, 20, 28, 0.94), rgba(12, 15, 22, 0.98));
+    }
+
+    .list-container {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding-bottom: 36px;
+    }
+
+    .filter-bar {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      align-items: center;
+      padding: 14px;
+      border-radius: 16px;
+      background: var(--glass-bg);
+      backdrop-filter: blur(8px);
+      border: 1px solid var(--glass-border);
+      margin-bottom: 18px;
+    }
+
+    .glass-input, .glass-select, .glass-textarea {
+      padding: 8px 12px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      background: rgba(18, 22, 30, 0.72);
+      color: #ffffff;
+      font-size: 0.88rem;
+      outline: none;
+    }
+
+    .glass-input::placeholder, .glass-textarea::placeholder {
+      color: rgba(255, 255, 255, 0.45);
+    }
+
+    .glass-input:focus, .glass-select:focus, .glass-textarea:focus {
+      border-color: var(--active-accent);
+    }
+
+    .cards-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
+      gap: 16px;
+    }
+
+    .spot-card {
+      background: #ffffff;
+      color: #111827;
+      border-radius: 16px;
+      overflow: hidden;
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.35);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      cursor: pointer;
+      transition: transform 0.16s ease, box-shadow 0.16s ease;
+    }
+
+    .spot-card:hover {
+      background: #ffffff;
+      transform: translateY(-3px);
+      box-shadow: 0 16px 32px rgba(0, 0, 0, 0.45);
+    }
+
+    .spot-card-img {
+      width: 100%;
+      height: 152px;
+      object-fit: cover;
+      background: #e5e7eb;
+    }
+
+    .spot-card-body {
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      flex: 1;
+    }
+
+    .spot-card-meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.76rem;
+    }
+
+    .card-cat-tag {
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: #f1f5f9;
+      color: #0f172a;
+      font-weight: 700;
+    }
+
+    .card-status-ok {
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: #dcfce7;
+      color: #166534;
+      font-weight: 700;
+    }
+
+    .card-status-busy {
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: #ffe4e6;
+      color: #9f1239;
+      font-weight: 700;
+    }
+
+    .spot-card-title {
+      font-size: 1.05rem;
+      font-weight: 800;
+      color: #0f172a;
+    }
+
+    .spot-card-sub {
+      font-size: 0.8rem;
+      color: #475569;
+    }
+
+    .spot-card-desc {
+      font-size: 0.85rem;
+      color: #334155;
+      line-height: 1.45;
+      display: -webkit-box;
+      -webkit-line-clamp: 3;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+
+    .spot-card-actions {
+      display: flex;
+      gap: 8px;
+      margin-top: auto;
+      padding-top: 8px;
+      flex-wrap: wrap;
+    }
+
+    .card-btn-dark {
+      padding: 6px 10px;
+      border-radius: 8px;
+      border: 1px solid #cbd5e1;
+      background: #1e293b;
+      color: #ffffff;
+      font-size: 0.8rem;
+      font-weight: 600;
+    }
+
+    .card-btn-dark:hover {
+      background: #334155;
+    }
+
+    .card-btn-accent {
+      padding: 6px 10px;
+      border-radius: 8px;
+      border: none;
+      background: var(--active-accent-deep);
+      color: #ffffff;
+      font-size: 0.8rem;
+      font-weight: 600;
+    }
+
+    .card-btn-accent:hover {
+      background: var(--active-accent);
+    }
+
+    .card-btn-danger {
+      padding: 6px 10px;
+      border-radius: 8px;
+      border: none;
+      background: #be123c;
+      color: #ffffff;
+      font-size: 0.8rem;
+      font-weight: 600;
+    }
+
+    .card-btn-danger:hover {
+      background: #e11d48;
+    }
+
+    .pagination-row {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: 12px;
+      margin-top: 20px;
+    }
+
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      background: rgba(10, 12, 18, 0.62);
+      backdrop-filter: blur(5px);
+      -webkit-backdrop-filter: blur(5px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+
+    .modal-panel {
+      width: min(580px, 94vw);
+      padding: 22px;
+      border-radius: 18px;
+      background: rgba(26, 30, 40, 0.72);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      box-shadow: 0 24px 54px rgba(0, 0, 0, 0.55);
+      color: #ffffff;
+    }
+
+    .modal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 14px;
+    }
+
+    .modal-title {
+      font-size: 1.12rem;
+      font-weight: 700;
+    }
+
+    .detail-hero-img {
+      width: 100%;
+      height: 200px;
+      object-fit: cover;
+      border-radius: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      margin-bottom: 14px;
+    }
+
+    .detail-meta-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px 12px;
+      padding: 12px;
+      border-radius: 12px;
+      background: rgba(15, 18, 26, 0.5);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      font-size: 0.85rem;
+      margin-bottom: 12px;
+    }
+
+    .detail-link-box {
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      font-size: 0.84rem;
+      margin-bottom: 12px;
+      word-break: break-all;
+    }
+
+    .detail-link-box a {
+      color: #5eead4;
+      text-decoration: underline;
+    }
+
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    .form-field {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      margin-bottom: 10px;
+    }
+
+    .form-field.full {
+      grid-column: 1 / -1;
+    }
+
+    .form-label {
+      font-size: 0.82rem;
+      color: var(--text-muted);
+    }
+
+    .preview-thumb {
+      width: 100%;
+      max-height: 150px;
+      object-fit: cover;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      margin-top: 6px;
+    }
+
+    .buffer-box {
+      padding: 14px;
+      border-radius: 14px;
+      background: rgba(15, 18, 26, 0.65);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      margin-top: 10px;
+    }
+
+    .progress-track {
+      width: 100%;
+      height: 12px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.14);
+      overflow: hidden;
+      margin: 10px 0;
+    }
+
+    .progress-fill {
+      height: 100%;
+      background: linear-gradient(90deg, var(--active-accent-deep), var(--active-accent));
+      transition: width 0.08s linear;
+    }
+
+    .booking-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.86rem;
+    }
+
+    .booking-table th, .booking-table td {
+      padding: 10px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+      text-align: left;
+    }
+
+    .error-text {
+      color: #fda4af;
+      font-size: 0.82rem;
+      margin-top: 4px;
+    }
+  </style>
+</head>
+<body>
+  <div id="app" :class="['app-shell', role === 'admin' ? 'role-admin' : '']">
+    <header class="top-bar">
+      <div class="brand-group">
+        <span class="brand-title">台灣熱門景點 3D 微縮地圖</span>
+        <span :class="['role-pill', role === 'admin' ? 'admin' : '']">
+          {{ role === 'admin' ? '管理者模式（行程與景點維護）' : '一般使用者模式（旅客導覽／預約）' }}
+        </span>
+      </div>
+
+      <nav class="nav-tabs" v-if="enteredMap">
+        <button
+          :class="['nav-tab', activeTab === 'map3d' ? 'active' : '']"
+          @click="activeTab = 'map3d'"
+        >
+          3D 縣市地圖
+        </button>
+        <button
+          :class="['nav-tab', activeTab === 'spots' ? 'active' : '']"
+          @click="activeTab = 'spots'"
+        >
+          景點總覽與篩選
+        </button>
+        <button
+          :class="['nav-tab', activeTab === 'bookings' ? 'active' : '']"
+          @click="activeTab = 'bookings'"
+        >
+          預約紀錄 ({{ bookings.length }})
+        </button>
+        <button
+          v-if="role === 'admin'"
+          :class="['nav-tab', activeTab === 'admin' ? 'active' : '']"
+          @click="activeTab = 'admin'"
+        >
+          管理控制台
+        </button>
+      </nav>
+
+      <div class="top-actions">
+        <button
+          v-if="enteredMap && role === 'admin'"
+          class="glass-btn primary"
+          @click="openAddRoomModal"
+        >
+          + 新增縣市房間
+        </button>
+        <button
+          v-if="enteredMap && role === 'admin'"
+          class="glass-btn primary"
+          @click="openSpotForm(null)"
+        >
+          + 新增景點
+        </button>
+        <button
+          v-if="role === 'user'"
+          class="glass-btn"
+          @click="openAdminLoginModal"
+        >
+          切換為管理者
+        </button>
+        <button
+          v-else
+          class="glass-btn danger"
+          @click="switchToUser"
+        >
+          切回一般使用者
+        </button>
+      </div>
+
+      <div class="top-progress-line"></div>
+    </header>
+
+    <main class="main-stage">
+      <div
+        v-show="!enteredMap || activeTab === 'map3d'"
+        ref="canvasHost"
+        class="canvas-host"
+      ></div>
+
+      <div v-if="!enteredMap" class="unbox-overlay">
+        <div class="unbox-title">微縮台灣景點盒已就緒 — 選擇身分掀蓋進入</div>
+        <div class="unbox-desc">
+          盒外配置一般使用者（深色服裝）與管理者（紅色服裝）小人。點選下方按鈕或點擊盒外小人，會先掀開黑蓋再分批放進各縣市房間與景點。
+        </div>
+        <div class="unbox-buttons">
+          <button class="glass-btn primary" @click="triggerUnbox('user')">
+            以「一般使用者」掀蓋進入
+          </button>
+          <button class="glass-btn danger" @click="openAdminLoginModal">
+            以「管理者」驗證並掀蓋進入
+          </button>
+        </div>
+      </div>
+
+      <template v-if="enteredMap && activeTab === 'map3d'">
+        <div class="floating-menu-wrap">
+          <div class="menu-trigger-row">
+            <button
+              class="hamburger-btn"
+              title="展開縣市房間選單"
+              @click="roomMenuOpen = !roomMenuOpen"
+            >
+              ☰
+            </button>
+            <button
+              :class="['overview-beside-btn', viewMode === 'overview' && !selectedRoomId ? 'active' : '']"
+              @click="focusOverview"
+            >
+              全景
+            </button>
+          </div>
+
+          <div v-if="roomMenuOpen" class="room-drawer">
+            <button
+              :class="['room-drawer-item', !selectedRoomId ? 'active' : '']"
+              @click="focusOverview"
+            >
+              <span class="color-swatch" style="background: #94a3b8;"></span>
+              <span>全景總覽（4x3 微縮盒）</span>
+            </button>
+            <button
+              v-for="room in rooms"
+              :key="room.id"
+              :class="['room-drawer-item', selectedRoomId === room.id ? 'active' : '']"
+              @click="focusRoom(room.id)"
+            >
+              <span class="color-swatch" :style="{ background: room.color }"></span>
+              <span>{{ room.name }}</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="scene-toolbar">
+          <div class="toolbar-row">
+            <span class="toolbar-label">時段光影：</span>
+            <button
+              v-for="period in timePeriods"
+              :key="period.id"
+              :class="['chip-btn', timeOfDay === period.id ? 'active' : '']"
+              @click="setTimeOfDay(period.id)"
+            >
+              {{ period.label }}
+            </button>
+          </div>
+          <div class="toolbar-row">
+            <span class="toolbar-label">北到南連線：</span>
+            <button
+              :class="['chip-btn', showConnections ? 'active' : '']"
+              @click="toggleConnections"
+            >
+              {{ showConnections ? '顯示中（服務中心→北→中→南）' : '已隱藏' }}
+            </button>
+          </div>
+        </div>
+
+        <div class="hud-bottom">
+          <span>目前視角：<strong>{{ viewModeLabel }}</strong></span>
+          <span v-if="currentRoom">｜ 分區：<strong>{{ currentRoom.name }}</strong></span>
+          <button
+            v-if="selectedRoomId && viewMode !== 'walk'"
+            class="chip-btn active"
+            @click="enterWalkMode(selectedRoomId)"
+          >
+            走進此縣市房間（WASD）
+          </button>
+          <span style="color: var(--text-muted);">
+            ｜ 滾輪縮放、Shift+拖曳平移、拖曳旋轉；走進房間 W 前 S 後 A 左 D 右移動、點景點方塊檢視／點空白收回
+          </span>
+        </div>
+
+        <aside v-if="inspectedSpot" class="side-detail-card scroll-dark">
+          <div class="side-card-head">
+            <div>
+              <span :class="['badge', inspectedSpot.status === '可預約' ? 'badge-available' : 'badge-booked']">
+                {{ inspectedSpot.status }}
+              </span>
+              <h3 style="margin-top: 6px; font-size: 1.12rem;">{{ inspectedSpot.name }}</h3>
+              <div style="font-size: 0.78rem; color: var(--text-muted);">
+                {{ inspectedSpot.codeNo }} · {{ inspectedSpot.category }} · {{ inspectedSpot.roomName }}
+              </div>
+            </div>
+            <button class="glass-btn" @click="closeInspectedSpot">✕</button>
+          </div>
+
+          <img
+            :src="inspectedSpot.imageUrl || fallbackImg"
+            :alt="inspectedSpot.name"
+            class="side-card-img"
+            @error="(e) => e.target.src = fallbackImg"
+          />
+
+          <div style="font-size: 0.84rem; color: var(--text-muted); margin-bottom: 8px;">
+            建議人數／容量：<strong>{{ inspectedSpot.minPeople }} ～ {{ inspectedSpot.maxPeople }} 人</strong>
+          </div>
+
+          <p style="font-size: 0.88rem; line-height: 1.55;">{{ inspectedSpot.description }}</p>
+
+          <ul class="feature-list">
+            <li v-for="(feat, idx) in inspectedSpot.features" :key="idx">{{ feat }}</li>
+          </ul>
+
+          <div v-if="inspectedSpot.externalUrl" class="detail-link-box">
+            景點連結：<a :href="inspectedSpot.externalUrl" target="_blank" rel="noopener noreferrer">{{ inspectedSpot.externalUrl }}</a>
+          </div>
+
+          <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+            <button
+              v-if="inspectedSpot.status === '可預約'"
+              class="glass-btn primary"
+              @click="openReserveModal(inspectedSpot)"
+            >
+              預約導覽／行程
+            </button>
+            <button
+              v-else
+              class="glass-btn"
+              disabled
+              style="opacity: 0.55; cursor: not-allowed;"
+            >
+              目前已預約
+            </button>
+            <button
+              v-if="role === 'admin'"
+              class="glass-btn"
+              @click="openSpotForm(inspectedSpot)"
+            >
+              編輯景點
+            </button>
+          </div>
+        </aside>
+      </template>
+
+      <section v-if="enteredMap && activeTab === 'spots'" class="list-view-wrap scroll-dark">
+        <div class="list-container">
+          <div class="filter-bar">
+            <input
+              v-model.trim="searchQuery"
+              type="text"
+              class="glass-input"
+              placeholder="搜尋景點名稱、編號或亮點..."
+              style="min-width: 220px; flex: 1;"
+            />
+            <select v-model="filterCategory" class="glass-select">
+              <option value="全部">全部分類</option>
+              <option v-for="cat in categories" :key="cat" :value="cat">{{ cat }}</option>
+            </select>
+            <select v-model="filterRoom" class="glass-select">
+              <option value="全部">全部縣市／分區</option>
+              <option v-for="r in rooms" :key="r.id" :value="r.name">{{ r.name }}</option>
+            </select>
+            <select v-model="filterStatus" class="glass-select">
+              <option value="全部">全部狀態</option>
+              <option value="可預約">可預約</option>
+              <option value="已預約">已預約</option>
+            </select>
+          </div>
+
+          <div class="cards-grid">
+            <article
+              v-for="spot in paginatedSpots"
+              :key="spot.id"
+              class="spot-card"
+              @click="openSpotDetailModal(spot)"
+            >
+              <img
+                :src="spot.imageUrl || fallbackImg"
+                :alt="spot.name"
+                class="spot-card-img"
+                @error="(e) => e.target.src = fallbackImg"
+              />
+              <div class="spot-card-body">
+                <div class="spot-card-meta">
+                  <span class="card-cat-tag">{{ spot.category }}</span>
+                  <span :class="spot.status === '可預約' ? 'card-status-ok' : 'card-status-busy'">
+                    {{ spot.status }}
+                  </span>
+                </div>
+                <div class="spot-card-title">{{ spot.name }}</div>
+                <div class="spot-card-sub">
+                  {{ spot.codeNo }} · {{ spot.roomName }} · {{ spot.minPeople }}-{{ spot.maxPeople }} 人
+                </div>
+                <p class="spot-card-desc">{{ spot.description }}</p>
+                <div class="spot-card-actions" @click.stop>
+                  <button class="card-btn-dark" @click="jumpToSpotIn3D(spot)">3D 定位</button>
+                  <button
+                    v-if="spot.status === '可預約'"
+                    class="card-btn-accent"
+                    @click="openReserveModal(spot)"
+                  >
+                    立即預約
+                  </button>
+                  <template v-if="role === 'admin'">
+                    <button class="card-btn-dark" @click="openSpotForm(spot)">編輯</button>
+                    <button class="card-btn-danger" @click="deleteSpot(spot.id)">刪除</button>
+                  </template>
+                </div>
+              </div>
+            </article>
+          </div>
+
+          <div v-if="totalPages > 1" class="pagination-row">
+            <button
+              class="glass-btn"
+              :disabled="currentPage <= 1"
+              @click="currentPage--"
+            >
+              上一頁
+            </button>
+            <span>第 {{ currentPage }} / {{ totalPages }} 頁（共 {{ filteredSpots.length }} 筆）</span>
+            <button
+              class="glass-btn"
+              :disabled="currentPage >= totalPages"
+              @click="currentPage++"
+            >
+              下一頁
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <section v-if="enteredMap && activeTab === 'bookings'" class="list-view-wrap scroll-dark">
+        <div class="list-container">
+          <div class="modal-panel" style="width: 100%; max-width: 100%;">
+            <div class="modal-header">
+              <h2 class="modal-title">景點導覽與行程預約紀錄</h2>
+            </div>
+            <div v-if="bookings.length === 0" style="color: var(--text-muted); padding: 16px 0;">
+              目前尚無預約紀錄，可至「3D 縣市地圖」點擊景點物件或至「景點總覽」進行預約。
+            </div>
+            <table v-else class="booking-table">
+              <thead>
+                <tr>
+                  <th>預約編號</th>
+                  <th>景點名稱</th>
+                  <th>縣市分區</th>
+                  <th>旅客姓名</th>
+                  <th>人數</th>
+                  <th>出發日期</th>
+                  <th>操作</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="item in bookings" :key="item.id">
+                  <td>{{ item.id }}</td>
+                  <td>{{ item.spotName }}</td>
+                  <td>{{ item.roomName }}</td>
+                  <td>{{ item.visitorName }}</td>
+                  <td>{{ item.peopleCount }} 人</td>
+                  <td>{{ item.date }}</td>
+                  <td>
+                    <button class="glass-btn danger" @click="cancelBooking(item.id)">
+                      取消預約
+                    </button>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section v-if="enteredMap && activeTab === 'admin' && role === 'admin'" class="list-view-wrap scroll-dark">
+        <div class="list-container">
+          <div class="modal-panel" style="width: 100%; max-width: 100%;">
+            <div class="modal-header">
+              <h2 class="modal-title">管理者控制台 — 縣市房間與景點管理</h2>
+              <div style="display: flex; gap: 8px;">
+                <button class="glass-btn primary" @click="openAddRoomModal">+ 新增縣市房間</button>
+                <button class="glass-btn primary" @click="openSpotForm(null)">+ 新增景點</button>
+              </div>
+            </div>
+            <p style="font-size: 0.88rem; color: var(--text-muted); margin-bottom: 14px;">
+              已啟用分區數：{{ rooms.length }} / 12 格；景點總數：{{ spots.length }} 處。新增縣市房間後會自動加入北到南連線與 3D 展間。
+            </p>
+            <table class="booking-table">
+              <thead>
+                <tr>
+                  <th>分區名稱</th>
+                  <th>緯度排序</th>
+                  <th>強調色</th>
+                  <th>景點數量</th>
+                  <th>操作</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="r in sortedRoomsNorthToSouth" :key="r.id">
+                  <td>{{ r.name }}</td>
+                  <td>北→南權重 {{ r.latitudeOrder }}</td>
+                  <td>
+                    <span class="color-swatch" :style="{ background: r.color, display: 'inline-block', verticalAlign: 'middle', marginRight: '6px' }"></span>
+                    {{ r.color }}
+                  </td>
+                  <td>{{ spots.filter(s => s.roomName === r.name).length }}</td>
+                  <td>
+                    <button class="glass-btn" @click="jumpToRoomIn3D(r.id)">前往 3D 房間</button>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <div v-if="detailModalSpot" class="modal-backdrop" @click.self="detailModalSpot = null">
+      <div class="modal-panel scroll-dark">
+        <div class="modal-header">
+          <div>
+            <span :class="['badge', detailModalSpot.status === '可預約' ? 'badge-available' : 'badge-booked']">
+              {{ detailModalSpot.status }}
+            </span>
+            <h3 class="modal-title" style="margin-top: 6px;">{{ detailModalSpot.name }}</h3>
+          </div>
+          <button class="glass-btn" @click="detailModalSpot = null">✕</button>
+        </div>
+
+        <img
+          :src="detailModalSpot.imageUrl || fallbackImg"
+          :alt="detailModalSpot.name"
+          class="detail-hero-img"
+          @error="(e) => e.target.src = fallbackImg"
+        />
+
+        <div class="detail-meta-grid">
+          <div><strong>景點編號：</strong>{{ detailModalSpot.codeNo }}</div>
+          <div><strong>所屬分區：</strong>{{ detailModalSpot.roomName }}</div>
+          <div><strong>景點分類：</strong>{{ detailModalSpot.category }}</div>
+          <div><strong>建議人數：</strong>{{ detailModalSpot.minPeople }} ～ {{ detailModalSpot.maxPeople }} 人</div>
+        </div>
+
+        <p style="font-size: 0.9rem; line-height: 1.6; margin-bottom: 10px;">
+          {{ detailModalSpot.description }}
+        </p>
+
+        <div style="font-size: 0.84rem; color: var(--text-muted); margin-bottom: 4px;">核心亮點：</div>
+        <ul class="feature-list">
+          <li v-for="(feat, idx) in detailModalSpot.features" :key="idx">{{ feat }}</li>
+          <li v-if="!detailModalSpot.features || detailModalSpot.features.length === 0">尚無補充亮點</li>
+        </ul>
+
+        <div class="detail-link-box">
+          <strong>相關連結：</strong>
+          <template v-if="detailModalSpot.externalUrl">
+            <a :href="detailModalSpot.externalUrl" target="_blank" rel="noopener noreferrer">
+              {{ detailModalSpot.externalUrl }}
+            </a>
+          </template>
+          <span v-else style="color: var(--text-muted);">未填寫連結</span>
+        </div>
+
+        <div style="display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap;">
+          <button class="glass-btn" @click="jumpToSpotIn3D(detailModalSpot); detailModalSpot = null;">
+            在 3D 地圖中查看
+          </button>
+          <button
+            v-if="detailModalSpot.status === '可預約'"
+            class="glass-btn primary"
+            @click="const s = detailModalSpot; detailModalSpot = null; openReserveModal(s);"
+          >
+            立即預約
+          </button>
+          <button
+            v-if="role === 'admin'"
+            class="glass-btn"
+            @click="const s = detailModalSpot; detailModalSpot = null; openSpotForm(s);"
+          >
+            編輯景點
+          </button>
+          <button class="glass-btn" @click="detailModalSpot = null">關閉</button>
+        </div>
+      </div>
+    </div>
+
+    <div v-if="adminLoginOpen" class="modal-backdrop" @click.self="adminLoginOpen = false">
+      <div class="modal-panel scroll-dark" style="max-width: 420px;">
+        <div class="modal-header">
+          <h3 class="modal-title">管理者身分驗證</h3>
+          <button class="glass-btn" @click="adminLoginOpen = false">✕</button>
+        </div>
+        <form @submit.prevent="verifyAdmin">
+          <div class="form-field">
+            <label class="form-label">管理者帳號</label>
+            <input v-model.trim="loginForm.account" type="text" class="glass-input" required />
+          </div>
+          <div class="form-field">
+            <label class="form-label">管理者密碼</label>
+            <input v-model="loginForm.password" type="password" class="glass-input" required />
+          </div>
+          <div style="font-size: 0.78rem; color: var(--text-muted); margin-bottom: 10px;">
+            預設測試帳密：帳號 <code>admin</code> ／ 密碼 <code>tw2026</code>
+          </div>
+          <div v-if="loginError" class="error-text">{{ loginError }}</div>
+          <div style="display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px;">
+            <button type="button" class="glass-btn" @click="adminLoginOpen = false">取消</button>
+            <button type="submit" class="glass-btn danger">確認驗證</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <div v-if="addRoomModalOpen" class="modal-backdrop" @click.self="addRoomModalOpen = false">
+      <div class="modal-panel scroll-dark" style="max-width: 460px;">
+        <div class="modal-header">
+          <h3 class="modal-title">新增縣市微縮房間（上限 12 格）</h3>
+          <button class="glass-btn" @click="addRoomModalOpen = false">✕</button>
+        </div>
+        <form @submit.prevent="submitNewRoom">
+          <div class="form-field">
+            <label class="form-label">縣市／分區名稱（例如：宜蘭縣展間、花蓮縣展間）</label>
+            <input v-model.trim="newRoom.name" type="text" class="glass-input" required placeholder="例如：宜蘭縣展間" />
+          </div>
+          <div class="form-grid">
+            <div class="form-field">
+              <label class="form-label">北到南排序數值（越小越北）</label>
+              <input v-model.number="newRoom.latitudeOrder" type="number" step="0.5" class="glass-input" required />
+            </div>
+            <div class="form-field">
+              <label class="form-label">分區強調色</label>
+              <input v-model="newRoom.color" type="color" class="glass-input" style="height: 38px; padding: 3px;" />
+            </div>
+          </div>
+          <div v-if="roomError" class="error-text">{{ roomError }}</div>
+          <div style="display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px;">
+            <button type="button" class="glass-btn" @click="addRoomModalOpen = false">取消</button>
+            <button type="submit" class="glass-btn primary">建立房間並重繪連線</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <div v-if="spotFormOpen" class="modal-backdrop" @click.self="spotFormOpen = false">
+      <div class="modal-panel scroll-dark">
+        <div class="modal-header">
+          <h3 class="modal-title">{{ editingSpotId ? '編輯熱門景點' : '新增熱門景點' }}</h3>
+          <button class="glass-btn" @click="spotFormOpen = false">✕</button>
+        </div>
+        <form @submit.prevent="saveSpotForm">
+          <div class="form-grid">
+            <div class="form-field">
+              <label class="form-label">景點編號</label>
+              <input v-model.trim="spotForm.codeNo" type="text" class="glass-input" required />
+            </div>
+            <div class="form-field">
+              <label class="form-label">景點名稱</label>
+              <input v-model.trim="spotForm.name" type="text" class="glass-input" required />
+            </div>
+            <div class="form-field">
+              <label class="form-label">所屬縣市／分區</label>
+              <input
+                v-model.trim="spotForm.roomName"
+                list="room-datalist"
+                type="text"
+                class="glass-input"
+                required
+              />
+              <datalist id="room-datalist">
+                <option v-for="r in rooms" :key="r.id" :value="r.name"></option>
+              </datalist>
+            </div>
+            <div class="form-field">
+              <label class="form-label">景點分類</label>
+              <input
+                v-model.trim="spotForm.category"
+                list="category-datalist"
+                type="text"
+                class="glass-input"
+                required
+              />
+              <datalist id="category-datalist">
+                <option v-for="c in categories" :key="c" :value="c"></option>
+              </datalist>
+            </div>
+            <div class="form-field">
+              <label class="form-label">最少人數</label>
+              <input v-model.number="spotForm.minPeople" type="number" min="1" class="glass-input" required />
+            </div>
+            <div class="form-field">
+              <label class="form-label">最多人數</label>
+              <input v-model.number="spotForm.maxPeople" type="number" min="1" class="glass-input" required />
+            </div>
+            <div class="form-field">
+              <label class="form-label">預約狀態</label>
+              <select v-model="spotForm.status" class="glass-select">
+                <option value="可預約">可預約</option>
+                <option value="已預約">已預約</option>
+              </select>
+            </div>
+            <div class="form-field">
+              <label class="form-label">景點連結（官方網站或地圖連結）</label>
+              <input
+                v-model.trim="spotForm.externalUrl"
+                type="url"
+                class="glass-input"
+                placeholder="https://..."
+              />
+            </div>
+            <div class="form-field full">
+              <label class="form-label">圖片上傳（自動轉 Data URL）或圖片網址</label>
+              <input type="file" accept="image/*" class="glass-input" @change="handleImageUpload" />
+              <input
+                v-model.trim="spotForm.imageUrl"
+                type="text"
+                class="glass-input"
+                style="margin-top: 6px;"
+                placeholder="https://... 或 data:image/..."
+              />
+              <img
+                :src="spotForm.imageUrl || fallbackImg"
+                alt="預覽圖"
+                class="preview-thumb"
+                @error="(e) => e.target.src = fallbackImg"
+              />
+            </div>
+            <div class="form-field full">
+              <label class="form-label">景點簡介</label>
+              <textarea v-model.trim="spotForm.description" rows="3" class="glass-textarea" required></textarea>
+            </div>
+            <div class="form-field full">
+              <label class="form-label">核心亮點（每行一項）</label>
+              <textarea
+                v-model="spotForm.featuresText"
+                rows="3"
+                class="glass-textarea"
+                placeholder="例如：俯瞰城市天際線&#10;適合黃昏與夜景拍攝"
+              ></textarea>
+            </div>
+          </div>
+          <div style="display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px;">
+            <button type="button" class="glass-btn" @click="spotFormOpen = false">取消</button>
+            <button type="submit" class="glass-btn primary">儲存景點</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <div v-if="reserveModalOpen && reserveTargetSpot" class="modal-backdrop" @click.self="closeReserveModal">
+      <div class="modal-panel scroll-dark">
+        <div class="modal-header">
+          <h3 class="modal-title">預約導覽／行程 — {{ reserveTargetSpot.name }}</h3>
+          <button class="glass-btn" @click="closeReserveModal">✕</button>
+        </div>
+
+        <div v-if="!isSubmittingBuffer">
+          <form @submit.prevent="startFiveSecBuffer">
+            <div class="form-field">
+              <label class="form-label">旅客姓名</label>
+              <input v-model.trim="reserveForm.visitorName" type="text" class="glass-input" required placeholder="請輸入姓名" />
+            </div>
+            <div class="form-grid">
+              <div class="form-field">
+                <label class="form-label">同行人數（{{ reserveTargetSpot.minPeople }}～{{ reserveTargetSpot.maxPeople }} 人）</label>
+                <input
+                  v-model.number="reserveForm.peopleCount"
+                  type="number"
+                  :min="reserveTargetSpot.minPeople"
+                  :max="reserveTargetSpot.maxPeople"
+                  class="glass-input"
+                  required
+                />
+              </div>
+              <div class="form-field">
+                <label class="form-label">預計出發日期</label>
+                <input v-model="reserveForm.date" type="date" class="glass-input" required />
+              </div>
+            </div>
+            <div class="form-field">
+              <label class="form-label">行程備註</label>
+              <input v-model.trim="reserveForm.note" type="text" class="glass-input" placeholder="例如：偏好下午時段、需要無障礙路線" />
+            </div>
+            <div style="display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px;">
+              <button type="button" class="glass-btn" @click="closeReserveModal">取消</button>
+              <button type="submit" class="glass-btn primary">送出預約（5 秒緩衝）</button>
+            </div>
+          </form>
+        </div>
+
+        <div v-else class="buffer-box">
+          <div style="font-weight: 700; margin-bottom: 6px;">
+            預約確認中… 剩餘 {{ remainingSeconds }} 秒（{{ bufferProgress }}%）
+          </div>
+          <div style="font-size: 0.84rem; color: var(--text-muted); line-height: 1.5;">
+            景點：<strong>{{ reserveTargetSpot.name }}</strong>（{{ reserveTargetSpot.roomName }}）<br />
+            旅客：{{ reserveForm.visitorName }} ｜ 人數：{{ reserveForm.peopleCount }} 人 ｜ 日期：{{ reserveForm.date }}
+          </div>
+          <div class="progress-track">
+            <div class="progress-fill" :style="{ width: bufferProgress + '%' }"></div>
+          </div>
+          <div style="display: flex; justify-content: flex-end;">
+            <button type="button" class="glass-btn danger" @click="cancelFiveSecBuffer">
+              取消預約
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+
+    const { createApp, ref, computed, watch, onMounted, onBeforeUnmount, nextTick } = Vue;
+
+    const STORAGE_KEY = 'tw_hot_spots_3d_map_v5';
+
+    function createSvgPlaceholder(label, colorHex) {
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="360" viewBox="0 0 600 360">
+        <defs>
+          <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#1e293b"/>
+            <stop offset="100%" stop-color="${colorHex}"/>
+          </linearGradient>
+        </defs>
+        <rect width="600" height="360" fill="url(#g)"/>
+        <circle cx="510" cy="80" r="65" fill="rgba(255,255,255,0.1)"/>
+        <text x="36" y="175" fill="#ffffff" font-family="sans-serif" font-size="32" font-weight="bold">${label}</text>
+        <text x="36" y="218" fill="rgba(255,255,255,0.82)" font-family="sans-serif" font-size="18">Taiwan 3D Spot Showcase</text>
+      </svg>`;
+      return 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(svg);
+    }
+
+    const INITIAL_ROOMS = [
+      { id: 'hub', name: '旅遊服務中心', color: '#10b981', slotIndex: 4, latitudeOrder: 0, isHub: true },
+      { id: 'taipei', name: '台北市展間', color: '#0ea5e9', slotIndex: 0, latitudeOrder: 1, isHub: false },
+      { id: 'taichung', name: '台中市展間', color: '#f59e0b', slotIndex: 1, latitudeOrder: 2, isHub: false },
+      { id: 'tainan', name: '台南市展間', color: '#f43f5e', slotIndex: 2, latitudeOrder: 3, isHub: false },
+      { id: 'kaohsiung', name: '高雄市展間', color: '#8b5cf6', slotIndex: 3, latitudeOrder: 4, isHub: false }
+    ];
+
+    const INITIAL_SPOTS = [
+      {
+        id: 'spot-101',
+        codeNo: 'TPE-01',
+        name: '台北 101 觀景台',
+        category: '都會地標',
+        roomName: '台北市展間',
+        minPeople: 1,
+        maxPeople: 6,
+        status: '可預約',
+        externalUrl: 'https://www.taipei-101.com.tw/tw/observatory',
+        imageUrl: createSvgPlaceholder('台北 101 觀景台', '#0ea5e9'),
+        description: '俯瞰大台北盆地與山巒天際線的地標高樓，日夜皆有不同城市景致。',
+        features: ['89 樓室內與戶外觀景台', '高速電梯體驗', '跨年與夜景熱門地標']
+      },
+      {
+        id: 'spot-yms',
+        codeNo: 'TPE-02',
+        name: '陽明山花季與硫磺谷',
+        category: '自然景觀',
+        roomName: '台北市展間',
+        minPeople: 2,
+        maxPeople: 8,
+        status: '可預約',
+        externalUrl: 'https://www.yangmingshan.gov.tw/',
+        imageUrl: createSvgPlaceholder('陽明山花季與硫磺谷', '#0284c7'),
+        description: '結合火山地形、溫泉地熱與季節花卉的北台灣後花園。',
+        features: ['地熱噴氣與硫磺谷步道', '春季花季與秋季芒草', '適合半日或一日踏青']
+      },
+      {
+        id: 'spot-aud',
+        codeNo: 'TXG-01',
+        name: '審計新村文創聚落',
+        category: '文創聚落',
+        roomName: '台中市展間',
+        minPeople: 1,
+        maxPeople: 5,
+        status: '可預約',
+        externalUrl: 'https://travel.taichung.gov.tw/',
+        imageUrl: createSvgPlaceholder('審計新村文創聚落', '#f59e0b'),
+        description: '由舊省府宿舍改建的露天市集與獨立小店聚落，充滿手作與生活風格。',
+        features: ['週末文創市集與選物店', '半戶外綠蔭走道', '咖啡與甜點散步路線']
+      },
+      {
+        id: 'spot-gaomei',
+        codeNo: 'TXG-02',
+        name: '高美濕地木棧道',
+        category: '自然景觀',
+        roomName: '台中市展間',
+        minPeople: 2,
+        maxPeople: 6,
+        status: '已預約',
+        externalUrl: 'https://travel.taichung.gov.tw/zh-tw/attractions/intro/1208',
+        imageUrl: createSvgPlaceholder('高美濕地木棧道', '#d97706'),
+        description: '擁有豐富潮間帶生態與風車海岸線，夕陽餘暉映照水面極具代表性。',
+        features: ['沿海木棧道生態觀察', '夕陽鏡面海景', '需配合潮汐時段安排']
+      },
+      {
+        id: 'spot-anping',
+        codeNo: 'TNN-01',
+        name: '安平古堡與老街',
+        category: '歷史古蹟',
+        roomName: '台南市展間',
+        minPeople: 1,
+        maxPeople: 8,
+        status: '可預約',
+        externalUrl: 'https://www.twtainan.net/',
+        imageUrl: createSvgPlaceholder('安平古堡與老街', '#f43f5e'),
+        description: '見證台灣早期海運與歷史脈絡的文化古蹟區，周邊巷弄美食林立。',
+        features: ['歷史城牆與瞭望台', '傳統老街巷弄散策', '府城文化深度走讀']
+      },
+      {
+        id: 'spot-chimei',
+        codeNo: 'TNN-02',
+        name: '奇美博物館與園區',
+        category: '藝文展館',
+        roomName: '台南市展間',
+        minPeople: 1,
+        maxPeople: 6,
+        status: '可預約',
+        externalUrl: 'https://www.chimeimuseum.org/',
+        imageUrl: createSvgPlaceholder('奇美博物館與園區', '#e11d48'),
+        description: '結合古典建築美學、藝術典藏與廣闊綠地湖畔的藝文地標。',
+        features: ['西洋藝術與樂器典藏', '歐式噴泉與大片草坪', '適合午後藝文與攝影']
+      },
+      {
+        id: 'spot-pier2',
+        codeNo: 'KHH-01',
+        name: '駁二藝術特區',
+        category: '文創聚落',
+        roomName: '高雄市展間',
+        minPeople: 1,
+        maxPeople: 6,
+        status: '可預約',
+        externalUrl: 'https://pier2.org/',
+        imageUrl: createSvgPlaceholder('駁二藝術特區', '#8b5cf6'),
+        description: '由港區倉庫群轉型的當代藝術與展覽園區，鄰近高雄港灣與輕軌。',
+        features: ['倉庫群特展與裝置藝術', '港灣海風與鐵道自行車', '結合輕軌便捷移動']
+      },
+      {
+        id: 'spot-lotus',
+        codeNo: 'KHH-02',
+        name: '蓮池潭龍虎塔',
+        category: '歷史古蹟',
+        roomName: '高雄市展間',
+        minPeople: 2,
+        maxPeople: 8,
+        status: '可預約',
+        externalUrl: 'https://khh.travel/',
+        imageUrl: createSvgPlaceholder('蓮池潭龍虎塔', '#7c3aed'),
+        description: '環潭廟宇與雙塔地標交織出的港都特色景觀，傍晚點燈後別具韻味。',
+        features: ['湖畔環潭步道', '龍進虎出傳統意象', '日落與夜間湖景']
+      }
+    ];
+
+    createApp({
+      setup() {
+        const saved = (() => {
+          try {
+            return JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
+          } catch {
+            return null;
+          }
+        })();
+
+        const role = ref('user');
+        const enteredMap = ref(false);
+        const activeTab = ref('map3d');
+        const roomMenuOpen = ref(true);
+
+        const rooms = ref(saved?.rooms || INITIAL_ROOMS);
+        const spots = ref(saved?.spots || INITIAL_SPOTS);
+        const bookings = ref(saved?.bookings || []);
+
+        const timePeriods = [
+          { id: 'morning', label: '晨曦／白天' },
+          { id: 'sunset', label: '黃昏／夕陽' },
+          { id: 'night', label: '夜晚／星夜' }
+        ];
+        const timeOfDay = ref('morning');
+        const showConnections = ref(true);
+
+        const selectedRoomId = ref(null);
+        const viewMode = ref('overview'); // 'overview' | 'focus' | 'walk'
+        const inspectedSpot = ref(null);
+        const detailModalSpot = ref(null);
+
+        const searchQuery = ref('');
+        const filterCategory = ref('全部');
+        const filterRoom = ref('全部');
+        const filterStatus = ref('全部');
+        const currentPage = ref(1);
+        const pageSize = 6;
+
+        const adminLoginOpen = ref(false);
+        const loginForm = ref({ account: '', password: '' });
+        const loginError = ref('');
+        const pendingAdminAction = ref(null);
+
+        const addRoomModalOpen = ref(false);
+        const newRoom = ref({ name: '', latitudeOrder: 5, color: '#06b6d4' });
+        const roomError = ref('');
+
+        const spotFormOpen = ref(false);
+        const editingSpotId = ref(null);
+        const spotForm = ref({
+          codeNo: '',
+          name: '',
+          roomName: '台北市展間',
+          category: '都會地標',
+          minPeople: 1,
+          maxPeople: 6,
+          status: '可預約',
+          externalUrl: '',
+          imageUrl: '',
+          description: '',
+          featuresText: ''
+        });
+
+        const reserveModalOpen = ref(false);
+        const reserveTargetSpot = ref(null);
+        const reserveForm = ref({
+          visitorName: '',
+          peopleCount: 2,
+          date: new Date().toISOString().slice(0, 10),
+          note: ''
+        });
+        const isSubmittingBuffer = ref(false);
+        const bufferProgress = ref(0);
+        const remainingSeconds = ref(5);
+        let bufferTimer = null;
+
+        const canvasHost = ref(null);
+        const fallbackImg = createSvgPlaceholder('台灣熱門景點', '#0d9488');
+
+        watch([rooms, spots, bookings], () => {
+          try {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify({
+              rooms: rooms.value,
+              spots: spots.value,
+              bookings: bookings.value
+            }));
+          } catch {
+            // 忽略儲存配額例外
+          }
+        }, { deep: true });
+
+        const sortedRoomsNorthToSouth = computed(() => {
+          return [...rooms.value].sort((a, b) => a.latitudeOrder - b.latitudeOrder);
+        });
+
+        const currentRoom = computed(() => {
+          return rooms.value.find(r => r.id === selectedRoomId.value) || null;
+        });
+
+        const viewModeLabel = computed(() => {
+          if (viewMode.value === 'walk') return '走進房間（第一人稱 WASD）';
+          if (viewMode.value === 'focus') return '分區聚焦視角（滾輪縮放／Shift平移／拖曳旋轉）';
+          return '全景俯瞰視角（滾輪縮放／Shift平移／拖曳旋轉）';
+        });
+
+        const categories = computed(() => {
+          const set = new Set(spots.value.map(s => s.category).filter(Boolean));
+          return Array.from(set);
+        });
+
+        const filteredSpots = computed(() => {
+          return spots.value.filter(s => {
+            const matchQ = !searchQuery.value ||
+              s.name.toLowerCase().includes(searchQuery.value.toLowerCase()) ||
+              s.codeNo.toLowerCase().includes(searchQuery.value.toLowerCase()) ||
+              s.description.toLowerCase().includes(searchQuery.value.toLowerCase());
+            const matchCat = filterCategory.value === '全部' || s.category === filterCategory.value;
+            const matchRoom = filterRoom.value === '全部' || s.roomName === filterRoom.value;
+            const matchStatus = filterStatus.value === '全部' || s.status === filterStatus.value;
+            return matchQ && matchCat && matchRoom && matchStatus;
+          });
+        });
+
+        const totalPages = computed(() => Math.max(1, Math.ceil(filteredSpots.value.length / pageSize)));
+        const paginatedSpots = computed(() => {
+          const start = (currentPage.value - 1) * pageSize;
+          return filteredSpots.value.slice(start, start + pageSize);
+        });
+
+        let threeApi = null;
+
+        function createRoomLabelSprite(text, colorHex) {
+          const c = document.createElement('canvas');
+          c.width = 320;
+          c.height = 72;
+          const ctx = c.getContext('2d');
+          ctx.fillStyle = 'rgba(15, 23, 42, 0.84)';
+          ctx.fillRect(10, 10, 300, 52);
+          ctx.strokeStyle = colorHex;
+          ctx.lineWidth = 4;
+          ctx.strokeRect(10, 10, 300, 52);
+          ctx.fillStyle = '#ffffff';
+          ctx.font = 'bold 26px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(text, 160, 36);
+
+          const tex = new THREE.CanvasTexture(c);
+          const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true }));
+          sprite.scale.set(2.1, 0.48, 1);
+          return sprite;
+        }
+
+        function initThreeScene(container) {
+          const width = container.clientWidth || window.innerWidth;
+          const height = container.clientHeight || (window.innerHeight - 54);
+
+          const scene = new THREE.Scene();
+          scene.background = new THREE.Color('#e8eef5');
+
+          const camera = new THREE.PerspectiveCamera(48, width / height, 0.1, 200);
+
+          const overviewBaseTarget = new THREE.Vector3(0, 0.5, 0);
+          const overviewPan = new THREE.Vector3(0, 0, 0);
+          let overviewRadius = 29;
+          let overviewAzimuth = 0;
+          let overviewPolar = 0.72;
+
+          const focusBaseTarget = new THREE.Vector3(0, 0.4, 0);
+          const focusPan = new THREE.Vector3(0, 0, 0);
+          let focusRadius = 9.2;
+          let focusAzimuth = 0;
+          let focusPolar = 0.78;
+
+          function getEffectiveOverviewTarget() {
+            return overviewBaseTarget.clone().add(overviewPan);
+          }
+
+          function getEffectiveFocusTarget() {
+            return focusBaseTarget.clone().add(focusPan);
+          }
+
+          function computeOrbitPosition(target, radius, azimuth, polar) {
+            const sinP = Math.sin(polar);
+            return new THREE.Vector3(
+              target.x + radius * sinP * Math.sin(azimuth),
+              target.y + radius * Math.cos(polar),
+              target.z + radius * sinP * Math.cos(azimuth)
+            );
+          }
+
+          camera.position.copy(computeOrbitPosition(overviewBaseTarget, overviewRadius, overviewAzimuth, overviewPolar));
+          camera.lookAt(overviewBaseTarget);
+
+          const renderer = new THREE.WebGLRenderer({ antialias: true });
+          renderer.setSize(width, height);
+          renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+          renderer.shadowMap.enabled = true;
+          renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+          container.innerHTML = '';
+          container.appendChild(renderer.domElement);
+
+          const ambientLight = new THREE.AmbientLight('#ffffff', 0.95);
+          scene.add(ambientLight);
+
+          const dirLight = new THREE.DirectionalLight('#fffbeb', 1.4);
+          dirLight.position.set(14, 24, 12);
+          dirLight.castShadow = true;
+          dirLight.shadow.mapSize.set(1024, 1024);
+          dirLight.shadow.camera.near = 2;
+          dirLight.shadow.camera.far = 70;
+          const d = 22;
+          dirLight.shadow.camera.left = -d;
+          dirLight.shadow.camera.right = d;
+          dirLight.shadow.camera.top = d;
+          dirLight.shadow.camera.bottom = -d;
+          scene.add(dirLight);
+
+          const gridHelper = new THREE.GridHelper(64, 32, '#94a3b8', '#cbd5e1');
+          gridHelper.position.y = -2.2;
+          scene.add(gridHelper);
+
+          const floorPlane = new THREE.Mesh(
+            new THREE.PlaneGeometry(64, 64),
+            new THREE.MeshStandardMaterial({ color: '#f1f5f9', roughness: 0.9 })
+          );
+          floorPlane.rotation.x = -Math.PI / 2;
+          floorPlane.position.y = -2.21;
+          floorPlane.receiveShadow = true;
+          scene.add(floorPlane);
+
+          const trainTrackRadius = 15.2;
+          const trackMesh = new THREE.Mesh(
+            new THREE.RingGeometry(trainTrackRadius - 0.14, trainTrackRadius + 0.14, 72),
+            new THREE.MeshStandardMaterial({ color: '#64748b', side: THREE.DoubleSide })
+          );
+          trackMesh.rotation.x = -Math.PI / 2;
+          trackMesh.position.y = -1.95;
+          scene.add(trackMesh);
+
+          const trainGroup = new THREE.Group();
+          const loco = new THREE.Mesh(
+            new THREE.BoxGeometry(1.1, 0.7, 1.6),
+            new THREE.MeshStandardMaterial({ color: '#f59e0b', roughness: 0.4 })
+          );
+          loco.position.y = 0.35;
+          loco.castShadow = true;
+          trainGroup.add(loco);
+          const car2 = new THREE.Mesh(
+            new THREE.BoxGeometry(0.95, 0.55, 1.2),
+            new THREE.MeshStandardMaterial({ color: '#0284c7', roughness: 0.4 })
+          );
+          car2.position.set(0, 0.28, -1.65);
+          car2.castShadow = true;
+          trainGroup.add(car2);
+          trainGroup.position.y = -1.95;
+          scene.add(trainGroup);
+
+          const boxWidth = 22.4;
+          const boxDepth = 17.2;
+          const boxHeight = 2.2;
+
+          const outerBoxGroup = new THREE.Group();
+          const boxBaseMesh = new THREE.Mesh(
+            new THREE.BoxGeometry(boxWidth, boxHeight, boxDepth),
+            new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.45 })
+          );
+          boxBaseMesh.position.y = -1.1;
+          boxBaseMesh.receiveShadow = true;
+          boxBaseMesh.castShadow = true;
+          outerBoxGroup.add(boxBaseMesh);
+
+          const lidPivot = new THREE.Group();
+          lidPivot.position.set(0, 0.05, -boxDepth / 2);
+          const lidMesh = new THREE.Mesh(
+            new THREE.BoxGeometry(boxWidth + 0.3, 0.32, boxDepth + 0.3),
+            new THREE.MeshStandardMaterial({ color: '#18181b', roughness: 0.5 })
+          );
+          lidMesh.position.set(0, 0.16, boxDepth / 2);
+          lidMesh.castShadow = true;
+          lidPivot.add(lidMesh);
+          outerBoxGroup.add(lidPivot);
+          scene.add(outerBoxGroup);
+
+          function createLittlePerson({ shirtColor, scale = 0.48 }) {
+            const group = new THREE.Group();
+            group.scale.setScalar(scale);
+
+            const legMat = new THREE.MeshStandardMaterial({ color: '#1e293b' });
+            const leftLeg = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.42, 0.18), legMat);
+            leftLeg.position.set(-0.14, 0.21, 0);
+            leftLeg.castShadow = true;
+            const rightLeg = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.42, 0.18), legMat);
+            rightLeg.position.set(0.14, 0.21, 0);
+            rightLeg.castShadow = true;
+            group.add(leftLeg, rightLeg);
+
+            const bodyMat = new THREE.MeshStandardMaterial({ color: shirtColor, roughness: 0.5 });
+            const body = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.62, 0.34), bodyMat);
+            body.position.y = 0.73;
+            body.castShadow = true;
+            group.add(body);
+
+            const leftArm = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.52, 0.18), bodyMat);
+            leftArm.position.set(-0.38, 0.72, 0);
+            leftArm.castShadow = true;
+            const rightArm = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.52, 0.18), bodyMat);
+            rightArm.position.set(0.38, 0.72, 0);
+            rightArm.castShadow = true;
+            group.add(leftArm, rightArm);
+
+            const head = new THREE.Mesh(
+              new THREE.SphereGeometry(0.29, 20, 16),
+              new THREE.MeshStandardMaterial({ color: '#FFDAC8', roughness: 0.6 })
+            );
+            head.position.y = 1.35;
+            head.castShadow = true;
+            group.add(head);
+
+            group.userData = { leftLeg, rightLeg, leftArm, rightArm };
+            return group;
+          }
+
+          const introUserPerson = createLittlePerson({ shirtColor: '#1e293b', scale: 0.62 });
+          introUserPerson.position.set(-3.2, -2.2, 11.2);
+          introUserPerson.userData.roleType = 'user';
+          introUserPerson.userData.walkTowardBox = false;
+          scene.add(introUserPerson);
+
+          const introAdminPerson = createLittlePerson({ shirtColor: '#e11d48', scale: 0.62 });
+          introAdminPerson.position.set(3.2, -2.2, 11.2);
+          introAdminPerson.userData.roleType = 'admin';
+          introAdminPerson.userData.walkTowardBox = false;
+          scene.add(introAdminPerson);
+
+          const interiorGroup = new THREE.Group();
+          interiorGroup.visible = false;
+          scene.add(interiorGroup);
+
+          const roomBoundsMap = new Map();
+          const spotMeshMap = new Map();
+          const draggablePeople = [];
+          const furnitureObstacles = [];
+          let connectionGroup = new THREE.Group();
+          interiorGroup.add(connectionGroup);
+
+          function getSlotCenter(slotIndex) {
+            const cols = 4;
+            const rows = 3;
+            const idx = Math.max(0, Math.min(11, slotIndex));
+            const col = idx % cols;
+            const row = Math.floor(idx / cols);
+            const cellW = 4.8;
+            const cellD = 4.6;
+            const x = (col - (cols - 1) / 2) * cellW;
+            const z = (row - (rows - 1) / 2) * cellD;
+            return { x, z, w: 4.3, d: 4.1 };
+          }
+
+          function resolveRoomPersonCollisions(npc, localX, localZ, roomLocalBoxes, allRoomPeople) {
+            const npcRadius = 0.24;
+            const maxX = 1.72;
+            const maxZ = 1.62;
+            let x = Math.max(-maxX, Math.min(maxX, localX));
+            let z = Math.max(-maxZ, Math.min(maxZ, localZ));
+
+            for (const box of roomLocalBoxes) {
+              const closestX = Math.max(box.minX, Math.min(x, box.maxX));
+              const closestZ = Math.max(box.minZ, Math.min(z, box.maxZ));
+              const dx = x - closestX;
+              const dz = z - closestZ;
+              const distSq = dx * dx + dz * dz;
+              if (distSq < npcRadius * npcRadius) {
+                const dist = Math.sqrt(distSq) || 0.001;
+                const overlap = npcRadius - dist;
+                x += (dx / dist) * overlap;
+                z += (dz / dist) * overlap;
+              }
+            }
+
+            for (const other of allRoomPeople) {
+              if (other === npc || other.userData.roomId !== npc.userData.roomId) continue;
+              const dx = x - other.position.x;
+              const dz = z - other.position.z;
+              const dist = Math.hypot(dx, dz);
+              const minSep = 0.44;
+              if (dist < minSep) {
+                const nx = dist > 0.0001 ? dx / dist : 1;
+                const nz = dist > 0.0001 ? dz / dist : 0;
+                const push = (minSep - dist) * 0.6;
+                x += nx * push;
+                z += nz * push;
+              }
+            }
+
+            return {
+              x: Math.max(-maxX, Math.min(maxX, x)),
+              z: Math.max(-maxZ, Math.min(maxZ, z))
+            };
+          }
+
+          function rebuildInteriorGeometry(currentRooms, currentSpots, isInitialAssemble) {
+            while (interiorGroup.children.length > 0) {
+              interiorGroup.remove(interiorGroup.children[0]);
+            }
+            roomBoundsMap.clear();
+            spotMeshMap.clear();
+            draggablePeople.length = 0;
+            furnitureObstacles.length = 0;
+            connectionGroup = new THREE.Group();
+            interiorGroup.add(connectionGroup);
+
+            const animatedParts = [];
+
+            currentRooms.forEach((room, rIdx) => {
+              const slot = getSlotCenter(room.slotIndex ?? rIdx);
+              const roomGroup = new THREE.Group();
+              roomGroup.position.set(slot.x, 0.02, slot.z);
+              roomGroup.userData = { roomId: room.id, clickableRoom: true };
+
+              const roomLabel = createRoomLabelSprite(room.name, room.color);
+              roomLabel.position.set(0, 1.85, 0);
+              roomLabel.userData = { roomId: room.id, clickableRoom: true };
+              roomGroup.add(roomLabel);
+
+              const floor = new THREE.Mesh(
+                new THREE.BoxGeometry(slot.w, 0.12, slot.d),
+                new THREE.MeshStandardMaterial({ color: '#e2e8f0', roughness: 0.75 })
+              );
+              floor.position.y = 0.06;
+              floor.receiveShadow = true;
+              floor.userData = { roomId: room.id, clickableRoom: true };
+              roomGroup.add(floor);
+
+              const rug = new THREE.Mesh(
+                new THREE.BoxGeometry(slot.w * 0.56, 0.04, slot.d * 0.52),
+                new THREE.MeshStandardMaterial({ color: room.color, roughness: 0.6, transparent: true, opacity: 0.35 })
+              );
+              rug.position.y = 0.14;
+              rug.userData = { roomId: room.id, clickableRoom: true };
+              roomGroup.add(rug);
+
+              const wallMat = new THREE.MeshStandardMaterial({ color: room.color, roughness: 0.45 });
+              const backWall = new THREE.Mesh(new THREE.BoxGeometry(slot.w, 1.3, 0.16), wallMat);
+              backWall.position.set(0, 0.75, -slot.d / 2 + 0.08);
+              backWall.castShadow = true;
+              backWall.userData = { roomId: room.id, clickableRoom: true };
+
+              const leftWall = new THREE.Mesh(new THREE.BoxGeometry(0.16, 1.3, slot.d * 0.72), wallMat);
+              leftWall.position.set(-slot.w / 2 + 0.08, 0.75, -slot.d * 0.12);
+              leftWall.castShadow = true;
+              leftWall.userData = { roomId: room.id, clickableRoom: true };
+
+              roomGroup.add(backWall, leftWall);
+
+              const roomLocalBoxes = [
+                { minX: -slot.w / 2, maxX: slot.w / 2, minZ: -slot.d / 2, maxZ: -slot.d / 2 + 0.25 },
+                { minX: -slot.w / 2, maxX: -slot.w / 2 + 0.25, minZ: -slot.d / 2, maxZ: slot.d * 0.25 }
+              ];
+
+              const sofa = new THREE.Mesh(
+                new THREE.BoxGeometry(1.15, 0.48, 0.48),
+                new THREE.MeshStandardMaterial({ color: '#64748b', roughness: 0.7 })
+              );
+              sofa.position.set(-1.1, 0.36, -0.85);
+              sofa.castShadow = true;
+              roomGroup.add(sofa);
+              roomLocalBoxes.push({ minX: -1.68, maxX: -0.52, minZ: -1.1, maxZ: -0.6 });
+
+              const plantPot = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.22, 0.18, 0.36, 12),
+                new THREE.MeshStandardMaterial({ color: '#b45309' })
+              );
+              plantPot.position.set(1.45, 0.3, -1.25);
+              const plantCrown = new THREE.Mesh(
+                new THREE.SphereGeometry(0.36, 12, 10),
+                new THREE.MeshStandardMaterial({ color: '#16a34a' })
+              );
+              plantCrown.position.set(1.45, 0.68, -1.25);
+              plantCrown.castShadow = true;
+              roomGroup.add(plantPot, plantCrown);
+              roomLocalBoxes.push({ minX: 1.08, maxX: 1.82, minZ: -1.62, maxZ: -0.88 });
+
+              furnitureObstacles.push({
+                minX: slot.x - 1.1 - 0.65,
+                maxX: slot.x - 1.1 + 0.65,
+                minZ: slot.z - 0.85 - 0.35,
+                maxZ: slot.z - 0.85 + 0.35
+              });
+              furnitureObstacles.push({
+                minX: slot.x + 1.45 - 0.42,
+                maxX: slot.x + 1.45 + 0.42,
+                minZ: slot.z - 1.25 - 0.42,
+                maxZ: slot.z - 1.25 + 0.42
+              });
+
+              if (room.isHub) {
+                const desk = new THREE.Mesh(
+                  new THREE.BoxGeometry(1.8, 0.65, 0.6),
+                  new THREE.MeshStandardMaterial({ color: '#0f766e', roughness: 0.4 })
+                );
+                desk.position.set(0, 0.45, 0.4);
+                desk.castShadow = true;
+                roomGroup.add(desk);
+                roomLocalBoxes.push({ minX: -0.95, maxX: 0.95, minZ: 0.08, maxZ: 0.72 });
+                furnitureObstacles.push({
+                  minX: slot.x - 0.95,
+                  maxX: slot.x + 0.95,
+                  minZ: slot.z + 0.05,
+                  maxZ: slot.z + 0.75
+                });
+              }
+
+              const roomSpots = currentSpots.filter(s => s.roomName === room.name);
+              roomSpots.forEach((sp, sIdx) => {
+                const isBooked = sp.status === '已預約';
+                const spotMesh = new THREE.Mesh(
+                  new THREE.BoxGeometry(0.64, 0.64, 0.64),
+                  new THREE.MeshStandardMaterial({
+                    color: isBooked ? '#f43f5e' : room.color,
+                    roughness: 0.35,
+                    metalness: 0.1
+                  })
+                );
+                const offsetX = -0.85 + (sIdx % 3) * 0.85;
+                const offsetZ = 0.82 + Math.floor(sIdx / 3) * 0.76;
+                spotMesh.position.set(offsetX, 0.46, offsetZ);
+                spotMesh.castShadow = true;
+                spotMesh.userData = {
+                  spotId: sp.id,
+                  basePos: spotMesh.position.clone(),
+                  roomOffset: new THREE.Vector3(slot.x, 0.02, slot.z)
+                };
+                roomGroup.add(spotMesh);
+                spotMeshMap.set(sp.id, spotMesh);
+                roomLocalBoxes.push({
+                  minX: offsetX - 0.38,
+                  maxX: offsetX + 0.38,
+                  minZ: offsetZ - 0.38,
+                  maxZ: offsetZ + 0.38
+                });
+              });
+
+              const npcCount = 2 + (rIdx % 2);
+              const npcColors = [room.color, '#0f766e', '#e11d48'];
+              const spawnOffsets = [
+                { x: -0.45, z: -0.15 },
+                { x: 0.55, z: -0.25 },
+                { x: 0.1, z: 0.15 }
+              ];
+
+              for (let n = 0; n < npcCount; n++) {
+                const npc = createLittlePerson({
+                  shirtColor: room.isHub && n === 0 ? '#0f766e' : npcColors[n % npcColors.length],
+                  scale: 0.48
+                });
+                const sp = spawnOffsets[n % spawnOffsets.length];
+                const safePos = resolveRoomPersonCollisions(
+                  { userData: { roomId: room.id }, position: { x: sp.x, z: sp.z } },
+                  sp.x,
+                  sp.z,
+                  roomLocalBoxes,
+                  draggablePeople
+                );
+                npc.position.set(safePos.x, 0.12, safePos.z);
+                npc.userData.isRoomNpc = true;
+                npc.userData.roomId = room.id;
+                npc.userData.dragging = false;
+                npc.userData.dirAngle = (rIdx * 1.1 + n * 2.1) % (Math.PI * 2);
+                npc.userData.localBoxes = roomLocalBoxes;
+                roomGroup.add(npc);
+                draggablePeople.push(npc);
+              }
+
+              roomBoundsMap.set(room.id, {
+                centerX: slot.x,
+                centerZ: slot.z,
+                halfW: slot.w / 2 - 0.35,
+                halfD: slot.d / 2 - 0.35,
+                color: room.color,
+                name: room.name
+              });
+
+              if (isInitialAssemble) {
+                const targetY = roomGroup.position.y;
+                roomGroup.position.y = targetY + 9 + rIdx * 1.3;
+                animatedParts.push({ obj: roomGroup, targetY, delay: rIdx * 0.12 });
+              }
+
+              interiorGroup.add(roomGroup);
+            });
+
+            rebuildConnections(currentRooms);
+            interiorGroup.userData.animatedParts = animatedParts;
+          }
+
+          function rebuildConnections(currentRooms) {
+            while (connectionGroup.children.length > 0) {
+              connectionGroup.remove(connectionGroup.children[0]);
+            }
+            if (!showConnections.value) return;
+
+            const ordered = [...currentRooms].sort((a, b) => a.latitudeOrder - b.latitudeOrder);
+            for (let i = 0; i < ordered.length - 1; i++) {
+              const a = roomBoundsMap.get(ordered[i].id);
+              const b = roomBoundsMap.get(ordered[i + 1].id);
+              if (!a || !b) continue;
+
+              const p0 = new THREE.Vector3(a.centerX, 1.45, a.centerZ);
+              const p2 = new THREE.Vector3(b.centerX, 1.45, b.centerZ);
+              const mid = p0.clone().lerp(p2, 0.5);
+              mid.y += 1.35;
+
+              const curve = new THREE.QuadraticBezierCurve3(p0, mid, p2);
+              const pts = curve.getPoints(28);
+              const geom = new THREE.BufferGeometry().setFromPoints(pts);
+              const line = new THREE.Line(
+                geom,
+                new THREE.LineBasicMaterial({ color: '#0284c7' })
+              );
+              connectionGroup.add(line);
+            }
+          }
+
+          function applyTimeOfDayLighting(period) {
+            if (period === 'morning') {
+              scene.background = new THREE.Color('#e8eef5');
+              ambientLight.color.set('#ffffff');
+              ambientLight.intensity = 0.95;
+              dirLight.color.set('#fffbeb');
+              dirLight.intensity = 1.45;
+              dirLight.position.set(14, 24, 12);
+            } else if (period === 'sunset') {
+              scene.background = new THREE.Color('#f7dfd4');
+              ambientLight.color.set('#ffedd5');
+              ambientLight.intensity = 0.85;
+              dirLight.color.set('#fb923c');
+              dirLight.intensity = 1.35;
+              dirLight.position.set(-16, 13, 14);
+            } else {
+              scene.background = new THREE.Color('#1a2234');
+              ambientLight.color.set('#93c5fd');
+              ambientLight.intensity = 0.58;
+              dirLight.color.set('#a5b4fc');
+              dirLight.intensity = 0.85;
+              dirLight.position.set(8, 18, -12);
+            }
+          }
+
+          let unboxing = false;
+          let unboxPhase = 0;
+          let lidOpenProgress = 0;
+          let roomAssembleProgress = 0;
+
+          let targetCamPos = computeOrbitPosition(overviewBaseTarget, overviewRadius, overviewAzimuth, overviewPolar);
+          let targetLookAt = getEffectiveOverviewTarget();
+          let yawAngle = 0;
+          let pitchAngle = -0.05;
+          let inspectedMesh = null;
+
+          function clearInspectedSpotMesh() {
+            inspectedMesh = null;
+          }
+
+          function startUnboxingSequence() {
+            introUserPerson.visible = true;
+            introAdminPerson.visible = true;
+            introUserPerson.position.set(-3.2, -2.2, 11.2);
+            introAdminPerson.position.set(3.2, -2.2, 11.2);
+            introUserPerson.userData.walkTowardBox = true;
+            introAdminPerson.userData.walkTowardBox = true;
+
+            lidPivot.rotation.x = 0;
+            lidOpenProgress = 0;
+            roomAssembleProgress = 0;
+            unboxing = true;
+            unboxPhase = 1;
+
+            rebuildInteriorGeometry(rooms.value, spots.value, true);
+            interiorGroup.visible = false;
+          }
+
+          function setCameraFocusRoom(roomId, walk) {
+            const bounds = roomBoundsMap.get(roomId);
+            if (!bounds) return;
+            inspectedMesh = null;
+            if (walk) {
+              targetCamPos.set(bounds.centerX, 1.35, bounds.centerZ + 1.15);
+              yawAngle = 0;
+              pitchAngle = -0.05;
+              targetLookAt.set(bounds.centerX, 1.15, bounds.centerZ - 1.5);
+            } else {
+              focusBaseTarget.set(bounds.centerX, 0.4, bounds.centerZ);
+              focusPan.set(0, 0, 0);
+              focusAzimuth = 0;
+              focusPolar = 0.78;
+              targetLookAt.copy(getEffectiveFocusTarget());
+              targetCamPos.copy(computeOrbitPosition(targetLookAt, focusRadius, focusAzimuth, focusPolar));
+            }
+          }
+
+          function setCameraOverview() {
+            inspectedMesh = null;
+            overviewPan.set(0, 0, 0);
+            overviewAzimuth = 0;
+            overviewPolar = 0.72;
+            targetLookAt.copy(getEffectiveOverviewTarget());
+            targetCamPos.copy(computeOrbitPosition(targetLookAt, overviewRadius, overviewAzimuth, overviewPolar));
+          }
+
+          const pressedKeys = new Set();
+          function onKeyDown(e) {
+            if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
+              pressedKeys.add(e.code);
+            }
+          }
+          function onKeyUp(e) {
+            pressedKeys.delete(e.code);
+          }
+          window.addEventListener('keydown', onKeyDown);
+          window.addEventListener('keyup', onKeyUp);
+
+          function onWheel(e) {
+            if (!enteredMap.value || activeTab.value !== 'map3d') return;
+            e.preventDefault();
+            const delta = Math.sign(e.deltaY) * 2.2;
+            if (viewMode.value === 'overview') {
+              overviewRadius = Math.max(12, Math.min(48, overviewRadius + delta));
+              targetLookAt.copy(getEffectiveOverviewTarget());
+              targetCamPos.copy(computeOrbitPosition(targetLookAt, overviewRadius, overviewAzimuth, overviewPolar));
+            } else if (viewMode.value === 'focus') {
+              focusRadius = Math.max(4.5, Math.min(18, focusRadius + delta * 0.65));
+              targetLookAt.copy(getEffectiveFocusTarget());
+              targetCamPos.copy(computeOrbitPosition(targetLookAt, focusRadius, focusAzimuth, focusPolar));
+            }
+          }
+          renderer.domElement.addEventListener('wheel', onWheel, { passive: false });
+
+          function resolveWalkCollisions(nextX, nextZ, radius = 0.36) {
+            let x = nextX;
+            let z = nextZ;
+
+            const limitX = boxWidth / 2 - 0.6;
+            const limitZ = boxDepth / 2 - 0.6;
+            x = Math.max(-limitX, Math.min(limitX, x));
+            z = Math.max(-limitZ, Math.min(limitZ, z));
+
+            for (const box of furnitureObstacles) {
+              const closestX = Math.max(box.minX, Math.min(x, box.maxX));
+              const closestZ = Math.max(box.minZ, Math.min(z, box.maxZ));
+              const dx = x - closestX;
+              const dz = z - closestZ;
+              const distSq = dx * dx + dz * dz;
+              if (distSq < radius * radius) {
+                const dist = Math.sqrt(distSq) || 0.001;
+                const overlap = radius - dist;
+                x += (dx / dist) * overlap;
+                z += (dz / dist) * overlap;
+              }
+            }
+            return { x, z };
+          }
+
+          const raycaster = new THREE.Raycaster();
+          const pointer = new THREE.Vector2();
+          const dragPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.12);
+          const dragHit = new THREE.Vector3();
+
+          let activeDraggedPerson = null;
+          let isPointerDragging = false;
+          let lastPointerX = 0;
+          let lastPointerY = 0;
+          let pointerDownPos = { x: 0, y: 0 };
+
+          function updatePointer(e) {
+            const rect = renderer.domElement.getBoundingClientRect();
+            pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+            pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+          }
+
+          function onPointerDown(e) {
+            updatePointer(e);
+            pointerDownPos = { x: e.clientX, y: e.clientY };
+            lastPointerX = e.clientX;
+            lastPointerY = e.clientY;
+            isPointerDragging = true;
+
+            raycaster.setFromCamera(pointer, camera);
+
+            if (!enteredMap.value) {
+              const hits = raycaster.intersectObjects([introUserPerson, introAdminPerson], true);
+              if (hits.length > 0) {
+                let obj = hits[0].object;
+                while (obj && !obj.userData.roleType) obj = obj.parent;
+                if (obj?.userData.roleType === 'user') {
+                  triggerUnbox('user');
+                } else if (obj?.userData.roleType === 'admin') {
+                  openAdminLoginModal();
+                }
+              }
+              return;
+            }
+
+            const npcHits = raycaster.intersectObjects(draggablePeople, true);
+            if (npcHits.length > 0) {
+              let npc = npcHits[0].object;
+              while (npc && !npc.userData.isRoomNpc) npc = npc.parent;
+              if (npc) {
+                activeDraggedPerson = npc;
+                npc.userData.dragging = true;
+                return;
+              }
+            }
+          }
+
+          function onPointerMove(e) {
+            if (!isPointerDragging) return;
+            updatePointer(e);
+
+            if (activeDraggedPerson) {
+              raycaster.setFromCamera(pointer, camera);
+              if (raycaster.ray.intersectPlane(dragPlane, dragHit)) {
+                const localPt = activeDraggedPerson.parent.worldToLocal(dragHit.clone());
+                const safePos = resolveRoomPersonCollisions(
+                  activeDraggedPerson,
+                  localPt.x,
+                  localPt.z,
+                  activeDraggedPerson.userData.localBoxes || [],
+                  draggablePeople
+                );
+                activeDraggedPerson.position.x = safePos.x;
+                activeDraggedPerson.position.z = safePos.z;
+              }
+              return;
+            }
+
+            const dx = e.clientX - lastPointerX;
+            const dy = e.clientY - lastPointerY;
+            lastPointerX = e.clientX;
+            lastPointerY = e.clientY;
+
+            if (enteredMap.value && viewMode.value === 'overview') {
+              if (e.shiftKey) {
+                const camForward = new THREE.Vector3();
+                camera.getWorldDirection(camForward);
+                camForward.y = 0;
+                if (camForward.lengthSq() > 1e-6) camForward.normalize();
+                const camRight = new THREE.Vector3().crossVectors(camForward, new THREE.Vector3(0, 1, 0)).normalize();
+                const panScale = overviewRadius * 0.0018;
+                overviewPan.addScaledVector(camRight, -dx * panScale);
+                overviewPan.addScaledVector(camForward, dy * panScale);
+                overviewPan.x = Math.max(-14, Math.min(14, overviewPan.x));
+                overviewPan.z = Math.max(-12, Math.min(12, overviewPan.z));
+              } else {
+                overviewAzimuth -= dx * 0.007;
+                overviewPolar = Math.max(0.28, Math.min(1.32, overviewPolar - dy * 0.005));
+              }
+              targetLookAt.copy(getEffectiveOverviewTarget());
+              targetCamPos.copy(computeOrbitPosition(targetLookAt, overviewRadius, overviewAzimuth, overviewPolar));
+            } else if (enteredMap.value && viewMode.value === 'focus') {
+              if (e.shiftKey) {
+                const camForward = new THREE.Vector3();
+                camera.getWorldDirection(camForward);
+                camForward.y = 0;
+                if (camForward.lengthSq() > 1e-6) camForward.normalize();
+                const camRight = new THREE.Vector3().crossVectors(camForward, new THREE.Vector3(0, 1, 0)).normalize();
+                const panScale = focusRadius * 0.0018;
+                focusPan.addScaledVector(camRight, -dx * panScale);
+                focusPan.addScaledVector(camForward, dy * panScale);
+                focusPan.x = Math.max(-6, Math.min(6, focusPan.x));
+                focusPan.z = Math.max(-6, Math.min(6, focusPan.z));
+              } else {
+                focusAzimuth -= dx * 0.008;
+                focusPolar = Math.max(0.32, Math.min(1.32, focusPolar - dy * 0.005));
+              }
+              targetLookAt.copy(getEffectiveFocusTarget());
+              targetCamPos.copy(computeOrbitPosition(targetLookAt, focusRadius, focusAzimuth, focusPolar));
+            } else if (viewMode.value === 'walk') {
+              yawAngle -= dx * 0.005;
+              pitchAngle = Math.max(-1.1, Math.min(1.1, pitchAngle - dy * 0.004));
+            }
+          }
+
+          function onPointerUp(e) {
+            if (activeDraggedPerson) {
+              activeDraggedPerson.userData.dragging = false;
+              activeDraggedPerson = null;
+            }
+
+            const moveDist = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
+            isPointerDragging = false;
+
+            if (!enteredMap.value || moveDist > 6) return;
+
+            updatePointer(e);
+            raycaster.setFromCamera(pointer, camera);
+
+            if (viewMode.value === 'walk') {
+              const spotMeshes = Array.from(spotMeshMap.values());
+              const spotHits = raycaster.intersectObjects(spotMeshes, false);
+              if (spotHits.length > 0) {
+                const hitMesh = spotHits[0].object;
+                const spId = hitMesh.userData.spotId;
+                const found = spots.value.find(s => s.id === spId);
+                if (found) {
+                  inspectedMesh = hitMesh;
+                  inspectedSpot.value = { ...found };
+                  return;
+                }
+              }
+
+              // 若目前有飛出的景點方塊，點空白處直接收回並維持走進房間視角，不切換至聚焦房間
+              if (inspectedMesh) {
+                inspectedMesh = null;
+                inspectedSpot.value = null;
+                return;
+              }
+              return;
+            }
+
+            const roomHits = raycaster.intersectObjects(interiorGroup.children, true);
+            for (const h of roomHits) {
+              let obj = h.object;
+              while (obj && !obj.userData.roomId) obj = obj.parent;
+              if (obj?.userData.roomId) {
+                focusRoom(obj.userData.roomId);
+                break;
+              }
+            }
+          }
+
+          renderer.domElement.addEventListener('pointerdown', onPointerDown);
+          window.addEventListener('pointermove', onPointerMove);
+          window.addEventListener('pointerup', onPointerUp);
+
+          function onResize() {
+            if (!container) return;
+            const w = container.clientWidth || window.innerWidth;
+            const h = container.clientHeight || (window.innerHeight - 54);
+            camera.aspect = w / h;
+            camera.updateProjectionMatrix();
+            renderer.setSize(w, h);
+          }
+          window.addEventListener('resize', onResize);
+
+          const clock = new THREE.Clock();
+          let rafId = 0;
+
+          function animatePersonLimbs(person, t, speed = 1) {
+            const { leftLeg, rightLeg, leftArm, rightArm } = person.userData || {};
+            if (!leftLeg) return;
+            const swing = Math.sin(t * 7 * speed) * 0.55;
+            leftLeg.rotation.x = swing;
+            rightLeg.rotation.x = -swing;
+            leftArm.rotation.x = -swing * 0.75;
+            rightArm.rotation.x = swing * 0.75;
+          }
+
+          function animate() {
+            rafId = requestAnimationFrame(animate);
+            const dt = Math.min(clock.getDelta(), 0.05);
+            const elapsed = clock.elapsedTime;
+
+            const trainAngle = elapsed * 0.35;
+            trainGroup.position.x = Math.cos(trainAngle) * trainTrackRadius;
+            trainGroup.position.z = Math.sin(trainAngle) * trainTrackRadius;
+            trainGroup.rotation.y = -trainAngle;
+
+            if (unboxing && unboxPhase === 1) {
+              lidOpenProgress = Math.min(1, lidOpenProgress + dt * 1.15);
+              lidPivot.rotation.x = -lidOpenProgress * (Math.PI * 0.68);
+
+              if (introUserPerson.userData.walkTowardBox) {
+                introUserPerson.position.z = Math.max(9.3, introUserPerson.position.z - dt * 2.0);
+                animatePersonLimbs(introUserPerson, elapsed, 1.2);
+              }
+              if (introAdminPerson.userData.walkTowardBox) {
+                introAdminPerson.position.z = Math.max(9.3, introAdminPerson.position.z - dt * 2.0);
+                animatePersonLimbs(introAdminPerson, elapsed, 1.2);
+              }
+
+              if (lidOpenProgress >= 1) {
+                unboxPhase = 2;
+                roomAssembleProgress = 0;
+                interiorGroup.visible = true;
+                introUserPerson.visible = false;
+                introAdminPerson.visible = false;
+              }
+            } else if (unboxing && unboxPhase === 2) {
+              roomAssembleProgress = Math.min(1, roomAssembleProgress + dt * 0.9);
+              const parts = interiorGroup.userData.animatedParts || [];
+              parts.forEach(p => {
+                const localT = Math.max(0, Math.min(1, (roomAssembleProgress * 1.35 - p.delay)));
+                const eased = 1 - Math.pow(1 - localT, 3);
+                p.obj.position.y = p.targetY + (1 - eased) * 7.5;
+              });
+
+              if (roomAssembleProgress >= 1) {
+                unboxing = false;
+                unboxPhase = 0;
+              }
+            }
+
+            draggablePeople.forEach((npc, idx) => {
+              if (npc.userData.dragging) return;
+
+              npc.userData.dirAngle += Math.sin(elapsed * 0.8 + idx) * dt * 0.45;
+              const step = dt * 0.58;
+              const rawX = npc.position.x + Math.cos(npc.userData.dirAngle) * step;
+              const rawZ = npc.position.z + Math.sin(npc.userData.dirAngle) * step;
+
+              const resolved = resolveRoomPersonCollisions(
+                npc,
+                rawX,
+                rawZ,
+                npc.userData.localBoxes || [],
+                draggablePeople
+              );
+
+              if (Math.abs(resolved.x - rawX) > 0.004 || Math.abs(resolved.z - rawZ) > 0.004) {
+                npc.userData.dirAngle += Math.PI * 0.65;
+              }
+
+              npc.position.x = resolved.x;
+              npc.position.z = resolved.z;
+              npc.rotation.y = -npc.userData.dirAngle + Math.PI / 2;
+              animatePersonLimbs(npc, elapsed + idx, 0.9);
+            });
+
+            if (enteredMap.value && viewMode.value === 'walk') {
+              const moveSpeed = 4.2 * dt;
+              const camForward = new THREE.Vector3();
+              camera.getWorldDirection(camForward);
+              camForward.y = 0;
+              if (camForward.lengthSq() > 1e-6) {
+                camForward.normalize();
+              } else {
+                camForward.set(0, 0, -1);
+              }
+              const camRight = new THREE.Vector3().crossVectors(camForward, new THREE.Vector3(0, 1, 0)).normalize();
+
+              let moveX = 0;
+              let moveZ = 0;
+              if (pressedKeys.has('KeyW') || pressedKeys.has('ArrowUp')) {
+                moveX += camForward.x;
+                moveZ += camForward.z;
+              }
+              if (pressedKeys.has('KeyS') || pressedKeys.has('ArrowDown')) {
+                moveX -= camForward.x;
+                moveZ -= camForward.z;
+              }
+              if (pressedKeys.has('KeyD') || pressedKeys.has('ArrowRight')) {
+                moveX += camRight.x;
+                moveZ += camRight.z;
+              }
+              if (pressedKeys.has('KeyA') || pressedKeys.has('ArrowLeft')) {
+                moveX -= camRight.x;
+                moveZ -= camRight.z;
+              }
+
+              if (moveX !== 0 || moveZ !== 0) {
+                const len = Math.hypot(moveX, moveZ);
+                const resolved = resolveWalkCollisions(
+                  targetCamPos.x + (moveX / len) * moveSpeed,
+                  targetCamPos.z + (moveZ / len) * moveSpeed
+                );
+                targetCamPos.x = resolved.x;
+                targetCamPos.z = resolved.z;
+              }
+
+              camera.position.lerp(targetCamPos, 0.22);
+              const lookDir = new THREE.Vector3(
+                Math.sin(yawAngle) * Math.cos(pitchAngle),
+                Math.sin(pitchAngle),
+                -Math.cos(yawAngle) * Math.cos(pitchAngle)
+              );
+              camera.lookAt(camera.position.clone().add(lookDir));
+            } else {
+              camera.position.lerp(targetCamPos, 0.14);
+              camera.lookAt(targetLookAt);
+            }
+
+            spotMeshMap.forEach((mesh) => {
+              if (inspectedMesh === mesh && viewMode.value === 'walk') {
+                const frontWorld = camera.position.clone().add(
+                  new THREE.Vector3(Math.sin(yawAngle) * 1.45, -0.1, -Math.cos(yawAngle) * 1.45)
+                );
+                const localTarget = mesh.parent.worldToLocal(frontWorld);
+                mesh.position.lerp(localTarget, 0.16);
+                mesh.rotation.y += dt * 1.3;
+              } else if (mesh.userData.basePos) {
+                mesh.position.lerp(mesh.userData.basePos, 0.16);
+                mesh.rotation.y *= 0.88;
+              }
+            });
+
+            renderer.render(scene, camera);
+          }
+
+          animate();
+
+          return {
+            startUnboxingSequence,
+            setCameraFocusRoom,
+            setCameraOverview,
+            clearInspectedSpotMesh,
+            applyTimeOfDayLighting,
+            refreshData(nextRooms, nextSpots) {
+              interiorGroup.visible = true;
+              rebuildInteriorGeometry(nextRooms, nextSpots, false);
+            },
+            dispose() {
+              cancelAnimationFrame(rafId);
+              window.removeEventListener('keydown', onKeyDown);
+              window.removeEventListener('keyup', onKeyUp);
+              renderer.domElement.removeEventListener('wheel', onWheel);
+              renderer.domElement.removeEventListener('pointerdown', onPointerDown);
+              window.removeEventListener('pointermove', onPointerMove);
+              window.removeEventListener('pointerup', onPointerUp);
+              window.removeEventListener('resize', onResize);
+              renderer.dispose();
+            }
+          };
+        }
+
+        onMounted(async () => {
+          await nextTick();
+          if (canvasHost.value) {
+            threeApi = initThreeScene(canvasHost.value);
+          }
+        });
+
+        onBeforeUnmount(() => {
+          if (bufferTimer) clearInterval(bufferTimer);
+          if (threeApi) threeApi.dispose();
+        });
+
+        watch([rooms, spots, showConnections], () => {
+          if (threeApi && enteredMap.value) {
+            threeApi.refreshData(rooms.value, spots.value);
+          }
+        }, { deep: true });
+
+        function triggerUnbox(targetRole) {
+          role.value = targetRole;
+          enteredMap.value = true;
+          activeTab.value = 'map3d';
+          viewMode.value = 'overview';
+          selectedRoomId.value = null;
+          inspectedSpot.value = null;
+          nextTick(() => {
+            if (threeApi) threeApi.startUnboxingSequence();
+          });
+        }
+
+        function openAdminLoginModal() {
+          loginForm.value = { account: '', password: '' };
+          loginError.value = '';
+          pendingAdminAction.value = enteredMap.value ? 'switch' : 'unbox';
+          adminLoginOpen.value = true;
+        }
+
+        function verifyAdmin() {
+          if (loginForm.value.account === 'admin' && loginForm.value.password === 'tw2026') {
+            adminLoginOpen.value = false;
+            loginError.value = '';
+            if (pendingAdminAction.value === 'unbox') {
+              triggerUnbox('admin');
+            } else {
+              role.value = 'admin';
+            }
+          } else {
+            loginError.value = '帳號或密碼錯誤，請輸入 admin / tw2026';
+          }
+        }
+
+        function switchToUser() {
+          role.value = 'user';
+          if (activeTab.value === 'admin') {
+            activeTab.value = 'map3d';
+          }
+          focusOverview();
+        }
+
+        function focusOverview() {
+          selectedRoomId.value = null;
+          viewMode.value = 'overview';
+          inspectedSpot.value = null;
+          if (threeApi) threeApi.setCameraOverview();
+        }
+
+        function focusRoom(roomId) {
+          selectedRoomId.value = roomId;
+          viewMode.value = 'focus';
+          inspectedSpot.value = null;
+          if (threeApi) threeApi.setCameraFocusRoom(roomId, false);
+        }
+
+        function enterWalkMode(roomId) {
+          selectedRoomId.value = roomId;
+          viewMode.value = 'walk';
+          inspectedSpot.value = null;
+          if (threeApi) {
+            threeApi.clearInspectedSpotMesh();
+            threeApi.setCameraFocusRoom(roomId, true);
+          }
+        }
+
+        function setTimeOfDay(period) {
+          timeOfDay.value = period;
+          if (threeApi) threeApi.applyTimeOfDayLighting(period);
+        }
+
+        function toggleConnections() {
+          showConnections.value = !showConnections.value;
+        }
+
+        function closeInspectedSpot() {
+          inspectedSpot.value = null;
+          if (threeApi) {
+            threeApi.clearInspectedSpotMesh();
+          }
+        }
+
+        function openSpotDetailModal(spot) {
+          detailModalSpot.value = { ...spot };
+        }
+
+        function openAddRoomModal() {
+          roomError.value = '';
+          newRoom.value = {
+            name: '',
+            latitudeOrder: (rooms.value.length || 4) + 1,
+            color: '#14b8a6'
+          };
+          addRoomModalOpen.value = true;
+        }
+
+        function submitNewRoom() {
+          if (rooms.value.length >= 12) {
+            roomError.value = '已達 4x3 格配置上限（最多 12 個房間）。';
+            return;
+          }
+          const usedSlots = new Set(rooms.value.map(r => r.slotIndex));
+          let freeSlot = -1;
+          for (let i = 0; i < 12; i++) {
+            if (!usedSlots.has(i)) {
+              freeSlot = i;
+              break;
+            }
+          }
+          if (freeSlot === -1) {
+            roomError.value = '沒有可用的格位。';
+            return;
+          }
+          rooms.value.push({
+            id: 'room-' + Date.now(),
+            name: newRoom.value.name,
+            color: newRoom.value.color,
+            slotIndex: freeSlot,
+            latitudeOrder: Number(newRoom.value.latitudeOrder) || 5,
+            isHub: false
+          });
+          addRoomModalOpen.value = false;
+        }
+
+        function openSpotForm(spot) {
+          if (spot) {
+            editingSpotId.value = spot.id;
+            spotForm.value = {
+              codeNo: spot.codeNo,
+              name: spot.name,
+              roomName: spot.roomName,
+              category: spot.category,
+              minPeople: spot.minPeople,
+              maxPeople: spot.maxPeople,
+              status: spot.status,
+              externalUrl: spot.externalUrl || '',
+              imageUrl: spot.imageUrl,
+              description: spot.description,
+              featuresText: (spot.features || []).join('\n')
+            };
+          } else {
+            editingSpotId.value = null;
+            const defaultRoom = rooms.value.find(r => !r.isHub)?.name || rooms.value[0]?.name || '台北市展間';
+            spotForm.value = {
+              codeNo: 'NEW-' + String(spots.value.length + 1).padStart(2, '0'),
+              name: '',
+              roomName: defaultRoom,
+              category: '都會地標',
+              minPeople: 1,
+              maxPeople: 6,
+              status: '可預約',
+              externalUrl: '',
+              imageUrl: createSvgPlaceholder('新熱門景點', '#0ea5e9'),
+              description: '',
+              featuresText: '熱門打卡亮點\n建議安排半日遊'
+            };
+          }
+          spotFormOpen.value = true;
+        }
+
+        function handleImageUpload(e) {
+          const file = e.target.files?.[0];
+          if (!file) return;
+          const reader = new FileReader();
+          reader.onload = () => {
+            spotForm.value.imageUrl = String(reader.result || '');
+          };
+          reader.readAsDataURL(file);
+        }
+
+        function saveSpotForm() {
+          const features = spotForm.value.featuresText
+            .split('\n')
+            .map(line => line.trim())
+            .filter(Boolean);
+
+          if (editingSpotId.value) {
+            const idx = spots.value.findIndex(s => s.id === editingSpotId.value);
+            if (idx !== -1) {
+              spots.value[idx] = {
+                ...spots.value[idx],
+                codeNo: spotForm.value.codeNo,
+                name: spotForm.value.name,
+                roomName: spotForm.value.roomName,
+                category: spotForm.value.category,
+                minPeople: Number(spotForm.value.minPeople) || 1,
+                maxPeople: Number(spotForm.value.maxPeople) || 4,
+                status: spotForm.value.status,
+                externalUrl: spotForm.value.externalUrl || '',
+                imageUrl: spotForm.value.imageUrl || fallbackImg,
+                description: spotForm.value.description,
+                features
+              };
+            }
+          } else {
+            spots.value.push({
+              id: 'spot-' + Date.now(),
+              codeNo: spotForm.value.codeNo,
+              name: spotForm.value.name,
+              roomName: spotForm.value.roomName,
+              category: spotForm.value.category,
+              minPeople: Number(spotForm.value.minPeople) || 1,
+              maxPeople: Number(spotForm.value.maxPeople) || 4,
+              status: spotForm.value.status,
+              externalUrl: spotForm.value.externalUrl || '',
+              imageUrl: spotForm.value.imageUrl || fallbackImg,
+              description: spotForm.value.description,
+              features
+            });
+          }
+          spotFormOpen.value = false;
+        }
+
+        function deleteSpot(id) {
+          spots.value = spots.value.filter(s => s.id !== id);
+        }
+
+        function jumpToSpotIn3D(spot) {
+          const room = rooms.value.find(r => r.name === spot.roomName);
+          activeTab.value = 'map3d';
+          nextTick(() => {
+            if (room) {
+              enterWalkMode(room.id);
+              inspectedSpot.value = { ...spot };
+            }
+          });
+        }
+
+        function jumpToRoomIn3D(roomId) {
+          activeTab.value = 'map3d';
+          nextTick(() => {
+            focusRoom(roomId);
+          });
+        }
+
+        function openReserveModal(spot) {
+          reserveTargetSpot.value = spot;
+          reserveForm.value = {
+            visitorName: '',
+            peopleCount: spot.minPeople || 2,
+            date: new Date().toISOString().slice(0, 10),
+            note: ''
+          };
+          isSubmittingBuffer.value = false;
+          bufferProgress.value = 0;
+          remainingSeconds.value = 5;
+          reserveModalOpen.value = true;
+        }
+
+        function closeReserveModal() {
+          if (bufferTimer) {
+            clearInterval(bufferTimer);
+            bufferTimer = null;
+          }
+          isSubmittingBuffer.value = false;
+          reserveModalOpen.value = false;
+        }
+
+        function startFiveSecBuffer() {
+          isSubmittingBuffer.value = true;
+          bufferProgress.value = 0;
+          remainingSeconds.value = 5;
+          const totalMs = 5000;
+          const startTime = Date.now();
+
+          bufferTimer = setInterval(() => {
+            const elapsed = Date.now() - startTime;
+            const pct = Math.min(100, Math.round((elapsed / totalMs) * 100));
+            bufferProgress.value = pct;
+            remainingSeconds.value = Math.max(0, Math.ceil((totalMs - elapsed) / 1000));
+
+            if (elapsed >= totalMs) {
+              clearInterval(bufferTimer);
+              bufferTimer = null;
+              finalizeBooking();
+            }
+          }, 80);
+        }
+
+        function cancelFiveSecBuffer() {
+          if (bufferTimer) {
+            clearInterval(bufferTimer);
+            bufferTimer = null;
+          }
+          isSubmittingBuffer.value = false;
+          bufferProgress.value = 0;
+        }
+
+        function finalizeBooking() {
+          const target = reserveTargetSpot.value;
+          if (!target) return;
+
+          const bookingId = 'BK-' + String(Date.now()).slice(-6);
+          bookings.value.unshift({
+            id: bookingId,
+            spotId: target.id,
+            spotName: target.name,
+            roomName: target.roomName,
+            visitorName: reserveForm.value.visitorName,
+            peopleCount: reserveForm.value.peopleCount,
+            date: reserveForm.value.date,
+            note: reserveForm.value.note
+          });
+
+          const idx = spots.value.findIndex(s => s.id === target.id);
+          if (idx !== -1) {
+            spots.value[idx].status = '已預約';
+          }
+          if (inspectedSpot.value && inspectedSpot.value.id === target.id) {
+            inspectedSpot.value.status = '已預約';
+          }
+
+          isSubmittingBuffer.value = false;
+          reserveModalOpen.value = false;
+        }
+
+        function cancelBooking(bookingId) {
+          const found = bookings.value.find(b => b.id === bookingId);
+          bookings.value = bookings.value.filter(b => b.id !== bookingId);
+          if (found) {
+            const idx = spots.value.findIndex(s => s.id === found.spotId);
+            if (idx !== -1) {
+              spots.value[idx].status = '可預約';
+            }
+          }
+        }
+
+        return {
+          role,
+          enteredMap,
+          activeTab,
+          roomMenuOpen,
+          rooms,
+          spots,
+          bookings,
+          timePeriods,
+          timeOfDay,
+          showConnections,
+          selectedRoomId,
+          viewMode,
+          viewModeLabel,
+          currentRoom,
+          inspectedSpot,
+          detailModalSpot,
+          searchQuery,
+          filterCategory,
+          filterRoom,
+          filterStatus,
+          currentPage,
+          totalPages,
+          paginatedSpots,
+          filteredSpots,
+          categories,
+          sortedRoomsNorthToSouth,
+          adminLoginOpen,
+          loginForm,
+          loginError,
+          addRoomModalOpen,
+          newRoom,
+          roomError,
+          spotFormOpen,
+          editingSpotId,
+          spotForm,
+          reserveModalOpen,
+          reserveTargetSpot,
+          reserveForm,
+          isSubmittingBuffer,
+          bufferProgress,
+          remainingSeconds,
+          canvasHost,
+          fallbackImg,
+          triggerUnbox,
+          openAdminLoginModal,
+          verifyAdmin,
+          switchToUser,
+          focusOverview,
+          focusRoom,
+          enterWalkMode,
+          setTimeOfDay,
+          toggleConnections,
+          closeInspectedSpot,
+          openSpotDetailModal,
+          openAddRoomModal,
+          submitNewRoom,
+          openSpotForm,
+          handleImageUpload,
+          saveSpotForm,
+          deleteSpot,
+          jumpToSpotIn3D,
+          jumpToRoomIn3D,
+          openReserveModal,
+          closeReserveModal,
+          startFiveSecBuffer,
+          cancelFiveSecBuffer,
+          cancelBooking
+        };
+      }
+    }).mount('#app');
+  </script>
+</body>
+</html>
